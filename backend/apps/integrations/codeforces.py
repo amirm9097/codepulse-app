@@ -1,0 +1,285 @@
+"""Client for the public Codeforces API.
+
+Only official endpoints are used. Data is deduplicated by contest and problem
+index, and each solved problem keeps its earliest accepted submission. The
+problemset catalog is used to fill missing ratings and tags so stored statistics
+match the official problem metadata.
+"""
+import json
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone as dt_timezone
+
+from django.conf import settings
+from django.core.cache import cache
+
+USER_AGENT = "CODEPULSE/1.0 (competitive programming progress tracker)"
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+MAX_SUBMISSIONS = 100_000
+PROFILE_SOLVED_PATTERN = re.compile(
+    r'_UserActivityFrame_counterValue[^>]*>\s*(\d+)\s+problems?\s*</div>\s*'
+    r'<div[^>]*_UserActivityFrame_counterDescription[^>]*>\s*'
+    r'solved for all time',
+    re.IGNORECASE,
+)
+
+
+class CodeforcesError(Exception):
+    pass
+
+
+def _request(method, params=None, cache_seconds=300, timeout=20):
+    params = params or {}
+    cache_key = f"cf:{method}:{urllib.parse.urlencode(sorted(params.items()))}"
+    if cache_seconds:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    query = urllib.parse.urlencode(params)
+    url = f"{settings.CODEFORCES_API_BASE}/{method}" + (f"?{query}" if query else "")
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+
+    payload = None
+    last_error = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            # Do not retry client errors such as an unknown handle.
+            if exc.code < 500:
+                raise CodeforcesError(f"Codeforces returned HTTP {exc.code}. Try again later.") from exc
+            last_error = exc
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            last_error = exc
+        if attempt == 0:
+            time.sleep(0.5)
+
+    if payload is None:
+        if isinstance(last_error, urllib.error.HTTPError):
+            raise CodeforcesError(f"Codeforces returned HTTP {last_error.code}. Try again later.")
+        raise CodeforcesError("Could not reach the Codeforces API. Check your connection and try again.")
+    if not isinstance(payload, dict):
+        raise CodeforcesError("Codeforces returned an unreadable response.")
+    if payload.get("status") != "OK":
+        comment = payload.get("comment") or "Codeforces rejected the request."
+        raise CodeforcesError(str(comment))
+    result = payload.get("result")
+    if cache_seconds:
+        cache.set(cache_key, result, cache_seconds)
+    return result
+
+
+def fetch_user_info(handle):
+    result = _request("user.info", {"handles": handle})
+    if not isinstance(result, list) or not result:
+        raise CodeforcesError(f'Codeforces handle "{handle}" was not found.')
+    return result[0]
+
+
+def fetch_user_status(handle, cache_seconds=300):
+    """Fetch every submission, not only the newest 10,000.
+
+    Live match checks pass cache_seconds=0 so a new acceptance is seen at once.
+    """
+    submissions = []
+    page_size = 10_000
+    offset = 1
+    while offset <= MAX_SUBMISSIONS:
+        try:
+            page = _request(
+                "user.status",
+                {"handle": handle, "from": offset, "count": page_size},
+                cache_seconds=cache_seconds,
+                timeout=30,
+            )
+        except CodeforcesError as exc:
+            message = str(exc).lower()
+            if "not found" in message or "handle" in message:
+                raise CodeforcesError(f'Codeforces handle "{handle}" was not found.') from exc
+            raise
+        if not isinstance(page, list):
+            raise CodeforcesError("Codeforces returned an invalid submission list.")
+        submissions.extend(page)
+        if len(page) < page_size:
+            return submissions
+        offset += page_size
+        time.sleep(0.25)
+    raise CodeforcesError(
+        "This account has more than 100,000 submissions. Sync was stopped to avoid incomplete data."
+    )
+
+
+def fetch_user_ratings(handle):
+    try:
+        result = _request("user.rating", {"handle": handle}, cache_seconds=600)
+    except CodeforcesError as exc:
+        if "not found" in str(exc).lower():
+            return []
+        raise
+    if not isinstance(result, list):
+        return []
+    return result
+
+
+def parse_profile_solved_total(html):
+    """Read the all-time solved counter from a Codeforces profile page."""
+    if not isinstance(html, str):
+        return None
+    match = PROFILE_SOLVED_PATTERN.search(html)
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except (TypeError, ValueError):
+        return None
+
+
+def fetch_profile_solved_total(handle):
+    """Fetch the profile solved total, which the official API does not send.
+
+    codeforces.me serves the same profile data as codeforces.com. The main
+    domain blocks automated requests, so this count is best effort. A failure
+    returns None and never stops a sync.
+    """
+    cache_key = f"cf:profile_solved:{handle.lower()}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    url = f"{settings.CODEFORCES_PROFILE_BASE}/{urllib.parse.quote(handle)}?locale=en"
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": BROWSER_USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            html = response.read().decode("utf-8", errors="ignore")
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+        return None
+    total = parse_profile_solved_total(html)
+    if total is not None:
+        cache.set(cache_key, total, 600)
+    return total
+
+
+def fetch_problem_catalog():
+    """Return {(contestId, index): problem} from the official problemset."""
+    try:
+        result = _request("problemset.problems", cache_seconds=6 * 3600, timeout=45)
+    except CodeforcesError:
+        return {}
+    if not isinstance(result, dict):
+        return {}
+    catalog = {}
+    for problem in result.get("problems", []):
+        if not isinstance(problem, dict):
+            continue
+        contest_id = problem.get("contestId")
+        index = problem.get("index")
+        if contest_id is None or not index:
+            continue
+        catalog[(contest_id, index)] = problem
+    return catalog
+
+
+def fetch_contest_catalog():
+    """Return {contestId: contest} for rated contest metadata."""
+    try:
+        result = _request("contest.list", {"gym": "false"}, cache_seconds=6 * 3600, timeout=30)
+    except CodeforcesError:
+        return {}
+    if not isinstance(result, list):
+        return {}
+    return {
+        contest["id"]: contest
+        for contest in result
+        if isinstance(contest, dict) and isinstance(contest.get("id"), int)
+    }
+
+
+def fetch_upcoming_contests():
+    contests = fetch_contest_catalog()
+    upcoming = []
+    now = datetime.now(dt_timezone.utc)
+    for contest in contests.values():
+        if contest.get("phase") != "BEFORE":
+            continue
+        start_timestamp = contest.get("startTimeSeconds")
+        if not start_timestamp:
+            continue
+        start = datetime.fromtimestamp(start_timestamp, tz=dt_timezone.utc)
+        if start <= now:
+            continue
+        upcoming.append({
+            "name": contest.get("name", "Codeforces contest"),
+            "platform": "codeforces",
+            "external_id": str(contest.get("id", "")),
+            "url": f"https://codeforces.com/contest/{contest.get('id')}",
+            "start_at": start.isoformat(),
+            "duration_minutes": round(contest.get("durationSeconds", 0) / 60),
+            "kind": contest.get("type", ""),
+        })
+    upcoming.sort(key=lambda item: item["start_at"])
+    return upcoming[:12]
+
+
+def difficulty_for_rating(rating):
+    if rating is None:
+        return "unknown"
+    if rating < 1400:
+        return "easy"
+    if rating < 1900:
+        return "medium"
+    return "hard"
+
+
+def problem_url(contest_id, index):
+    section = "gym" if contest_id >= 100_000 else "contest"
+    return f"https://codeforces.com/{section}/{contest_id}/problem/{index}"
+
+
+def map_submissions(submissions, catalog=None):
+    """Map submissions to one row per solved problem using the first acceptance."""
+    catalog = catalog or {}
+    solved = {}
+    for submission in submissions:
+        if not isinstance(submission, dict) or submission.get("verdict") != "OK":
+            continue
+        problem = submission.get("problem") or {}
+        contest_id = problem.get("contestId")
+        index = problem.get("index")
+        if contest_id is None or not index:
+            continue
+        external_id = f"{contest_id}{index}"
+        created = submission.get("creationTimeSeconds")
+        if not isinstance(created, int):
+            continue
+        solved_at = datetime.fromtimestamp(created, tz=dt_timezone.utc)
+        existing = solved.get(external_id)
+        if existing and existing["solved_at"] <= solved_at:
+            continue
+        official = catalog.get((contest_id, index), {})
+        rating = official.get("rating", problem.get("rating"))
+        if not isinstance(rating, int):
+            rating = None
+        tags = official.get("tags", problem.get("tags", []))
+        name = official.get("name") or problem.get("name") or external_id
+        solved[external_id] = {
+            "external_id": external_id,
+            "contest_id": contest_id,
+            "index": index,
+            "title": name,
+            "url": problem_url(contest_id, index),
+            "difficulty": difficulty_for_rating(rating),
+            "rating": rating,
+            "topics": [tag for tag in tags if isinstance(tag, str)],
+            "solved_at": solved_at,
+        }
+    return sorted(solved.values(), key=lambda item: item["solved_at"])
