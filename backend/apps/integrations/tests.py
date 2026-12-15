@@ -6,6 +6,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.contests.models import Contest, RatingHistory
+from apps.notifications.models import Notification
 from apps.problems.models import Problem
 
 from .codeforces import (
@@ -124,6 +125,7 @@ class IntegrationAPITests(TestCase):
         self.assertEqual(self.account.status, PlatformAccount.Status.CONNECTED)
         self.assertEqual(self.account.metadata["rating"], 1500)
         self.assertEqual(self.account.metadata["profile_solved_total"], 99)
+        self.assertFalse(Notification.objects.filter(user=self.user, kind=Notification.Kind.SYNC).exists())
 
         response = self.client.post(f"/api/integrations/{self.account.id}/sync/")
         self.assertEqual(response.status_code, 200)

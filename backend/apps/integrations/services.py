@@ -6,8 +6,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.contests.models import Contest, ContestProblem, RatingHistory
-from apps.notifications.models import Notification
-from apps.notifications.services import notify
 from apps.problems.models import Problem
 
 from .codeforces import (
@@ -203,13 +201,6 @@ def sync_account(account):
         record.contests_synced = contests_synced
         record.duration_ms = elapsed
         record.save()
-        notify(
-            account.user,
-            "Codeforces synchronized",
-            f"{created} new and {updated} updated problems were imported.",
-            kind=Notification.Kind.SYNC,
-            url="/integrations",
-        )
         return record
     except CodeforcesError as exc:
         elapsed = int((time.monotonic() - started) * 1000)
