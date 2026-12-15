@@ -257,7 +257,12 @@ export default function TeamsPage() {
         </section>
 
         <section className="card p-5">
-          <h2 className="section-title">{t("nav.teams")}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="section-title">{t("nav.teams")}</h2>
+            {!myTeam && (
+              <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}><Plus size={12} /> {t("teams.create")}</button>
+            )}
+          </div>
           {teams.data?.teams.length === 0 && <EmptyState title={t("teams.noTeams")} icon={<UsersRound size={18} />} />}
           <ul className="mt-3 space-y-2">
             {teams.data?.teams.map((team) => (

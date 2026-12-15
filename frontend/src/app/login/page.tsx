@@ -78,7 +78,6 @@ export default function LoginPage() {
         <p className="muted mt-6 text-center text-xs">
           {t("auth.noAccount")} <Link href="/register" className="link-green">{t("auth.signUp")}</Link>
         </p>
-        <p className="muted mt-4 rounded-lg border px-3 py-2 text-center text-[10px]" style={{ borderColor: "var(--line)" }}>{t("auth.demo")}</p>
       </div>
     </AuthShell>
   );

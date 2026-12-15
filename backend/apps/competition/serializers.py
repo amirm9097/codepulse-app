@@ -160,6 +160,7 @@ class TeamInvitationSerializer(serializers.ModelSerializer):
 class TeamCompetitionSerializer(serializers.ModelSerializer):
     registered_teams = serializers.SerializerMethodField()
     my_team_registered = serializers.SerializerMethodField()
+    problem_set = serializers.SerializerMethodField()
 
     class Meta:
         model = TeamCompetition
@@ -168,7 +169,21 @@ class TeamCompetitionSerializer(serializers.ModelSerializer):
             "starts_at", "ends_at", "registration_deadline", "challenger", "opponent",
             "registered_teams", "my_team_registered", "created_at",
         )
-        read_only_fields = fields
+        read_only_fields = (
+            "id", "name", "slug", "description", "mode", "status", "max_teams",
+            "starts_at", "ends_at", "registration_deadline", "challenger", "opponent",
+            "registered_teams", "my_team_registered", "created_at",
+        )
+
+    def get_problem_set(self, obj):
+        # The problem set stays hidden until the competition starts.
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and getattr(user, "is_authenticated", False) and user.is_staff:
+            return obj.problem_set or []
+        if obj.status in (TeamCompetition.Status.RUNNING, TeamCompetition.Status.FINISHED):
+            return obj.problem_set or []
+        return []
 
     def get_registered_teams(self, obj):
         return obj.registrations.filter(status="registered").count()

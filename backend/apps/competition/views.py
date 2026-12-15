@@ -6,6 +6,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import status as http
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from apps.integrations.models import PlatformAccount
@@ -16,7 +17,7 @@ from . import tournaments as tournament_service
 from .judging import JudgingError, verified_handle
 from .leaderboard import leaderboard, team_leaderboard
 from .models import (
-    Battle, MatchmakingTicket, Team, TeamCompetition, TeamInvitation, TeamMembership,
+    Battle, CompetitionSetting, MatchmakingTicket, Team, TeamCompetition, TeamInvitation, TeamMembership,
     TeamRegistration, Tournament, TournamentMatch, Trophy,
 )
 from .serializers import (
@@ -39,6 +40,23 @@ def _aware(value):
 
 def _is_staff(request):
     return bool(request.user and request.user.is_staff)
+
+
+class JudgingThrottle(SimpleRateThrottle):
+    """Limit calls that make the server fetch Codeforces submission history."""
+
+    rate = "120/hour"
+
+    def get_cache_key(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return None
+        return f"judging-throttle:{request.user.pk}"
+
+
+def _throttles_for_verify(view):
+    if view.request.method == "POST" and view.kwargs.get("action") == "verify":
+        return [JudgingThrottle()]
+    return [throttle() for throttle in view.throttle_classes]
 
 
 class BattleListView(APIView):
@@ -131,6 +149,9 @@ class BattleDetailView(APIView):
 class BattleActionView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get_throttles(self):
+        return _throttles_for_verify(self)
+
     def post(self, request, pk, action):
         battle = get_object_or_404(Battle, pk=pk)
         if request.user.pk not in (battle.player1_id, battle.player2_id):
@@ -167,6 +188,7 @@ class MatchmakingView(APIView):
         ).first()
         return Response({
             "waiting": bool(ticket),
+            "enabled": CompetitionSetting.load().random_battles_enabled,
             "ticket_created_at": ticket.created_at if ticket else None,
             "queued_players": MatchmakingTicket.objects.filter(
                 status=MatchmakingTicket.Status.WAITING
@@ -243,7 +265,10 @@ class TournamentDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, slug):
-        tournament = get_object_or_404(Tournament, slug=slug)
+        queryset = Tournament.objects.all()
+        if not _is_staff(request):
+            queryset = queryset.exclude(status=Tournament.Status.DRAFT)
+        tournament = get_object_or_404(queryset, slug=slug)
         registration = tournament.registrations.filter(user=request.user).first()
         matches = tournament.matches.select_related("player1", "player2", "player1__profile", "player2__profile")
         return Response({
@@ -295,6 +320,9 @@ class TournamentActionView(APIView):
 
 class TournamentMatchVerifyView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def get_throttles(self):
+        return [JudgingThrottle()]
 
     def post(self, request, slug, match_id):
         match = get_object_or_404(
@@ -563,6 +591,9 @@ class TeamCompetitionDetailView(APIView):
 class TeamCompetitionActionView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get_throttles(self):
+        return _throttles_for_verify(self)
+
     def post(self, request, slug, action):
         competition = get_object_or_404(TeamCompetition, slug=slug)
         try:
@@ -581,6 +612,17 @@ class TeamCompetitionActionView(APIView):
                 team_service.start_competition(competition)
                 return Response({"status": competition.status})
             if action == "verify":
+                if not _is_staff(request):
+                    is_participant = TeamRegistration.objects.filter(
+                        competition=competition,
+                        status=TeamRegistration.Status.REGISTERED,
+                        team__memberships__user=request.user,
+                    ).exists()
+                    if not is_participant:
+                        return Response(
+                            {"detail": "Only staff or registered teams can verify this competition."},
+                            status=http.HTTP_403_FORBIDDEN,
+                        )
                 created = team_service.verify_submissions(competition)
                 return Response({"verified": created, "scoreboard": team_service.scoreboard(competition)})
             if action == "finish":

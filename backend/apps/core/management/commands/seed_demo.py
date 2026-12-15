@@ -1,13 +1,15 @@
-"""Create an optional demo account with realistic sample records.
+"""Create an optional local demo account with realistic sample records.
 
-The command is never run automatically. Use it only when you want data to
-explore the interface. Existing demo records are left untouched.
+The command is a development-only tool. It refuses to run when DEBUG=False,
+is never run automatically, and is not exposed by the frontend. Existing demo
+records are left untouched.
 """
 import random
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.accounts.models import Profile
@@ -54,6 +56,10 @@ class Command(BaseCommand):
         parser.add_argument("--username", default="demo")
 
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError(
+                "seed_demo is a development-only command and refuses to run when DJANGO_DEBUG=False."
+            )
         email = options["email"].lower()
         user, created = User.objects.get_or_create(
             email=email,

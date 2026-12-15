@@ -131,7 +131,9 @@ def verify_challenge(user, challenge_id):
     _check_pending(challenge)
 
     try:
-        info = fetch_user_info(challenge.handle)
+        # Always read a fresh profile here: a cached First Name makes a correct
+        # code fail after the user changes the profile.
+        info = fetch_user_info(challenge.handle, cache_seconds=0)
     except CodeforcesError as exc:
         # Never mark verified when the source is unavailable.
         VerificationChallenge.objects.filter(pk=challenge.pk).update(last_error=str(exc)[:400])

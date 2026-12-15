@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { Languages } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
-import { cn } from "@/lib/utils";
 
 export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   const { language, setLanguage, t } = useI18n();
@@ -29,13 +28,13 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   return (
     <div className="relative" ref={ref}>
       <button
-        className={cn("icon-btn", compact && "w-auto gap-1 px-2.5")}
+        className={compact ? "lang-btn" : "lang-btn icon-only"}
         onClick={() => setOpen((value) => !value)}
         aria-label={t("common.language")}
         aria-expanded={open}
       >
-        <Languages size={16} />
-        {compact && <span className="text-[11px] font-semibold">{language === "fa" ? "فا" : "EN"}</span>}
+        <Languages size={compact ? 18 : 19} />
+        {compact && <span className="text-xs font-semibold">{language === "fa" ? "فا" : "EN"}</span>}
       </button>
       {open && (
         <div className="menu absolute end-0 top-11 w-36">

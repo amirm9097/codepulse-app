@@ -111,8 +111,8 @@ export default function DashboardPage() {
       )}
 
       <section
-        className="mt-7 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border sm:grid-cols-3 xl:grid-cols-6"
-        style={{ background: "var(--line)", borderColor: "var(--line)" }}
+        className="stat-strip mt-7 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border sm:grid-cols-3 xl:grid-cols-6"
+        style={{ background: "var(--line)" }}
       >
         {kpis.map((kpi) => (
           <div

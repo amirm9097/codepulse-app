@@ -61,8 +61,12 @@ def solved_ids(user):
     )
 
 
-def choose_problem(rating, exclude=(), count=1):
-    """Pick real, unsolved Codeforces problems near a rating."""
+def choose_problem(rating, exclude=(), count=1, *, min_rating=None, max_rating=None, spread=300):
+    """Pick real, unsolved Codeforces problems near a rating.
+
+    Selection is deterministic: the smallest rating gap wins, then the lowest
+    rating, contest id, and index. Optional bounds restrict the rating band.
+    """
     try:
         catalog = fetch_problem_catalog()
     except CodeforcesError as exc:
@@ -76,8 +80,12 @@ def choose_problem(rating, exclude=(), count=1):
         external_id = f"{contest_id}{index}"
         if not isinstance(problem_rating, int) or external_id in exclude:
             continue
+        if min_rating is not None and problem_rating < min_rating:
+            continue
+        if max_rating is not None and problem_rating > max_rating:
+            continue
         gap = abs(problem_rating - target)
-        if gap > 300:
+        if gap > spread:
             continue
         rows.append((gap, problem_rating, contest_id, index, problem))
     if len(rows) < count:

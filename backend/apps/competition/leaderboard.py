@@ -203,6 +203,14 @@ def leaderboard(viewer, kind="global", limit=50, request=None):
             "is_me": user.pk == viewer.pk,
         })
     result.sort(key=lambda row: (-row["achievement_points"], -row["competitive_rating"], row["user_id"]))
+    seen = set()
+    unique = []
+    for row in result:
+        if row["user_id"] in seen:
+            continue
+        seen.add(row["user_id"])
+        unique.append(row)
+    result = unique
     for index, row in enumerate(result[:limit], start=1):
         row["rank"] = index
     return {
@@ -217,7 +225,8 @@ def leaderboard(viewer, kind="global", limit=50, request=None):
 
 def team_leaderboard(limit=50):
     rows = []
-    for team in Team.objects.prefetch_related("memberships").all()[:limit]:
+    teams = Team.objects.prefetch_related("memberships").order_by("-rating", "-wins", "name")[:limit]
+    for team in teams:
         rows.append({
             "team_id": team.pk,
             "name": team.name,

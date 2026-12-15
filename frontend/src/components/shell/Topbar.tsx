@@ -37,42 +37,47 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
     router.replace("/login");
   }
 
+  const searchBar = (
+    <button
+      onClick={onOpenPalette}
+      className="flex h-11 w-full items-center justify-between gap-3 rounded-xl border px-4 text-sm text-[var(--muted)] transition-all hover:border-[var(--line-strong)] hover:text-[var(--text)]"
+      style={{ borderColor: "var(--line)", background: "var(--card)" }}
+      aria-label={t("common.search")}
+    >
+      <span className="flex items-center gap-2.5">
+        <Search size={18} />
+        <span>{t("nav.searchHint")}</span>
+      </span>
+      <kbd className="hidden rounded border px-1.5 py-0.5 text-[10px] text-[var(--muted)] sm:block" style={{ borderColor: "var(--line)" }}>⌘K</kbd>
+    </button>
+  );
+
   return (
     <header className="sticky top-0 z-20 border-b backdrop-blur-xl" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--bg) 84%, transparent)" }}>
-      <div className="flex h-16 items-center justify-between gap-3 px-4 md:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex items-center gap-3 px-4 py-3 md:px-6">
+        <div className="flex flex-1 min-w-0 items-center gap-2.5">
           <button className="icon-btn lg:hidden" onClick={onOpenMenu} aria-label={t("nav.openMenu")}>
             <Menu size={17} />
           </button>
-          <nav className="flex min-w-0 items-center gap-2 text-[12.5px]" aria-label="Breadcrumb">
-            <Link href="/dashboard" className="hidden text-[var(--muted)] transition-colors hover:text-[var(--text)] sm:block">{t("app.name")}</Link>
-            <span className="hidden text-[var(--line-strong)] sm:block">/</span>
+          <nav className="hidden min-w-0 items-center gap-2 text-[12.5px] lg:flex" aria-label="Breadcrumb">
+            <Link href="/dashboard" className="hidden text-[var(--muted)] transition-colors hover:text-[var(--text)] xl:block">{t("app.name")}</Link>
+            <span className="hidden text-[var(--line-strong)] xl:block">/</span>
             <span className="truncate font-medium">{current ? t(current.key) : t("app.name")}</span>
           </nav>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            onClick={onOpenPalette}
-            className="hidden h-8.5 items-center gap-2 rounded-lg border px-2.5 text-[11.5px] text-[var(--muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--text)] md:flex"
-            style={{ borderColor: "var(--line)", background: "var(--card)" }}
-          >
-            <Search size={14} />
-            <span>{t("nav.searchHint")}</span>
-            <kbd className="ms-5 rounded border px-1.5 py-0.5 text-[9px] text-[var(--muted)]" style={{ borderColor: "var(--line)" }}>⌘K</kbd>
-          </button>
-          <button className="icon-btn md:hidden" onClick={onOpenPalette} aria-label={t("common.search")}>
-            <Search size={16} />
-          </button>
+        <div className="hidden max-w-2xl flex-1 justify-center lg:flex lg:flex-[1.6]">{searchBar}</div>
+
+        <div className="flex flex-1 items-center justify-end gap-1.5 sm:gap-2">
           <LanguageSwitcher compact />
-          <button className="icon-btn" onClick={toggle} aria-label={t("theme.toggle")}>
-            {resolved === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          <button className="icon-btn h-10 w-10" onClick={toggle} aria-label={t("theme.toggle")}>
+            {resolved === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <NotificationCenter />
           {user && (
             <div className="relative" ref={profileRef}>
               <button
-                className="flex h-9 items-center gap-2 rounded-lg border ps-1 pe-2"
+                className="flex h-11 items-center gap-2 rounded-xl border ps-1.5 pe-2.5"
                 style={{ borderColor: "var(--line)", background: "var(--card)" }}
                 onClick={() => setProfileOpen((value) => !value)}
                 aria-expanded={profileOpen}
@@ -80,16 +85,16 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
               >
                 {user.profile.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.profile.avatar_url} alt="" className="h-7 w-7 rounded-full object-cover" />
+                  <img src={user.profile.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" />
                 ) : (
-                  <span className="grid h-7 w-7 place-items-center rounded-full text-[10px] font-semibold" style={{ background: "var(--elev)", color: "var(--text2)" }}>
+                  <span className="grid h-9 w-9 place-items-center rounded-full text-xs font-semibold" style={{ background: "var(--elev)", color: "var(--text2)" }}>
                     {initials(user.profile.display_name || user.username)}
                   </span>
                 )}
-                <ChevronDown size={13} className="text-[var(--muted)] hidden sm:block" />
+                <ChevronDown size={15} className="text-[var(--muted)] hidden sm:block" />
               </button>
               {profileOpen && (
-                <div className="menu absolute end-0 top-11 w-56">
+                <div className="menu absolute end-0 top-[3rem] w-56">
                   <div className="border-b px-3 py-2.5" style={{ borderColor: "var(--line)" }}>
                     <p className="truncate text-[12.5px] font-medium">{user.profile.display_name || user.username}</p>
                     <p className="truncate text-[10.5px] text-[var(--muted)]">{user.email}</p>
@@ -111,6 +116,7 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
           )}
         </div>
       </div>
+      <div className="px-4 pb-3 md:px-6 lg:hidden">{searchBar}</div>
     </header>
   );
 }

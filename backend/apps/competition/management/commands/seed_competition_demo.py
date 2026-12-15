@@ -1,12 +1,14 @@
-"""Create one demo tournament and one demo team competition.
+"""Create one local demo tournament and one demo team competition.
 
-The command is not run automatically. It uses existing accounts only, so run
+This command is a development-only tool and refuses to run when DEBUG=False.
+It is never run automatically and uses existing accounts only, so run
 `seed_demo` first. The tournament stays open for registration because a
 verified Codeforces account is required to enter. The team competition uses
 two demo teams and real Codeforces problems when the catalog is reachable.
 """
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
@@ -30,6 +32,10 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError(
+                "seed_competition_demo is a development-only command and refuses to run when DJANGO_DEBUG=False."
+            )
         demo = (
             User.objects.filter(email="demo@codepulse.local").first()
             or User.objects.filter(is_staff=True).first()

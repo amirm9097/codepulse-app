@@ -7,6 +7,7 @@ import { Providers } from "@/components/providers";
 export const metadata: Metadata = {
   title: "CODEPULSE — Competitive Programming Intelligence",
   description: "Understand your progress. Master every problem. Track problems, contests, goals, reviews, and analytics.",
+  icons: { icon: "/logo.svg", shortcut: "/logo.svg", apple: "/logo.svg" },
 };
 
 export const viewport: Viewport = {

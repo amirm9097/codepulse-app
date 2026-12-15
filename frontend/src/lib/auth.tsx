@@ -13,6 +13,7 @@ type AuthContextValue = {
   refreshUser: () => Promise<void>;
   saveProfile: (profile: Partial<Profile>) => Promise<User>;
   uploadAvatar: (file: File) => Promise<User>;
+  deleteAvatar: () => Promise<User>;
   setUser: (user: User | null) => void;
 };
 
@@ -82,9 +83,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }, []);
 
+  const deleteAvatar = useCallback(async () => {
+    const me = await api<User>("/auth/avatar/", { method: "DELETE" });
+    setUser(me);
+    return me;
+  }, []);
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, error, login, logout, refreshUser, saveProfile, uploadAvatar, setUser }}
+      value={{ user, loading, error, login, logout, refreshUser, saveProfile, uploadAvatar, deleteAvatar, setUser }}
     >
       {children}
     </AuthContext.Provider>

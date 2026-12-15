@@ -47,11 +47,13 @@ def validate_avatar_file(uploaded):
         raise ValueError("Avatar images must be 5 MB or smaller.")
     try:
         image = Image.open(uploaded)
+        if image.width * image.height > 40_000_000:
+            raise ValueError("Avatar images must be 40 megapixels or smaller.")
         image.verify()
         image_format = image.format
         if image_format not in {"JPEG", "PNG", "WEBP"}:
             raise ValueError("Use a JPEG, PNG, or WebP image.")
-    except (UnidentifiedImageError, OSError):
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         raise ValueError("Upload a valid image file.") from None
     finally:
         uploaded.seek(0)
@@ -135,6 +137,20 @@ class ProfileView(APIView):
             return Response({"detail": "Enter your password to delete the account."}, status=status.HTTP_400_BAD_REQUEST)
         request.user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DeleteAvatarView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request):
+        profile, _ = Profile.objects.get_or_create(
+            user=request.user, defaults={"display_name": request.user.username}
+        )
+        if profile.avatar:
+            profile.avatar.delete(save=False)
+        profile.avatar = None
+        profile.save(update_fields=["avatar"])
+        return Response(MeSerializer(request.user, context={"request": request}).data)
 
 
 class ChangePasswordView(APIView):

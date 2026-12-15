@@ -107,16 +107,18 @@ export default function FriendsPage() {
 
       <form onSubmit={(event) => void search(event)} className="card mt-6 flex flex-wrap items-center gap-2 p-3">
         <div className="relative min-w-0 flex-1">
-          <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
           <input
             className="input ps-9"
+            type="search"
+            enterKeyHint="search"
             placeholder={t("friends.searchPlaceholder")}
             value={query}
             onChange={(event) => { setQuery(event.target.value); if (event.target.value.trim().length < 2) setResults(null); }}
           />
         </div>
-        <button className="btn btn-primary" type="submit" disabled={searching || query.trim().length < 2}>
-          <Search size={13} /> {t("friends.search")}
+        <button className="btn btn-primary" type="submit" disabled={searching || query.trim().length < 2} aria-label={t("friends.search")}>
+          {searching ? <Search size={14} className="spin" /> : <Search size={14} />} {t("friends.search")}
         </button>
       </form>
 

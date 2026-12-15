@@ -31,6 +31,11 @@ class GroupViewSet(viewsets.ModelViewSet):
             group = serializer.save(owner=self.request.user)
             GroupMember.objects.create(group=group, user=self.request.user)
 
+    def perform_update(self, serializer):
+        if serializer.instance.owner_id != self.request.user.pk:
+            raise PermissionDenied("Only the owner can edit this group.")
+        serializer.save()
+
     def perform_destroy(self, instance):
         if instance.owner_id != self.request.user.pk:
             raise PermissionDenied("Only the owner can delete this group.")

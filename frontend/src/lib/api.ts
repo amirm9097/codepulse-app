@@ -1,4 +1,10 @@
-export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api").replace(/\/$/, "");
+const configuredApiBase = process.env.NEXT_PUBLIC_API_URL?.trim();
+if (!configuredApiBase && process.env.NODE_ENV === "production") {
+  throw new Error(
+    "NEXT_PUBLIC_API_URL is required for a production build. Set it to the full REST API base URL, including /api.",
+  );
+}
+export const API_BASE = (configuredApiBase || "http://127.0.0.1:8000/api").replace(/\/$/, "");
 
 export const TOKEN_KEY = "codepulse_tokens";
 export const UNAUTHORIZED_EVENT = "codepulse:unauthorized";

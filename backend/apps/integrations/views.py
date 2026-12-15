@@ -38,6 +38,15 @@ class SyncThrottle(SimpleRateThrottle):
         return f"sync-throttle:{request.user.pk}"
 
 
+class AutoSyncThrottle(SimpleRateThrottle):
+    rate = "30/hour"
+
+    def get_cache_key(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return None
+        return f"auto-sync-throttle:{request.user.pk}"
+
+
 class VerificationThrottle(SimpleRateThrottle):
     rate = "30/hour"
 
@@ -87,7 +96,7 @@ class PlatformAccountViewSet(viewsets.ModelViewSet):
             }
         return Response(payload, status=status.HTTP_201_CREATED)
 
-    @action(detail=False, methods=["post"], url_path="auto-sync")
+    @action(detail=False, methods=["post"], url_path="auto-sync", throttle_classes=[AutoSyncThrottle])
     def auto_sync(self, request):
         """Sync connected accounts on app load, but only when their data is stale."""
         purge_unverified_accounts()

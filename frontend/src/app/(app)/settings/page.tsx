@@ -38,7 +38,7 @@ type Tab = (typeof TABS)[number];
 
 export default function SettingsPage() {
   const { t, language, setLanguage } = useI18n();
-  const { user, saveProfile, uploadAvatar, setUser } = useAuth();
+  const { user, saveProfile, uploadAvatar, deleteAvatar, setUser } = useAuth();
   const { setTheme } = useTheme();
   const { toast } = useToast();
   const router = useRouter();
@@ -211,24 +211,42 @@ export default function SettingsPage() {
                 <div>
                   <p className="text-sm font-semibold">{user.profile.display_name || user.username}</p>
                   <p className="muted text-[11px]">{user.email}</p>
-                  <label className="btn btn-outline btn-sm mt-2 cursor-pointer">
-                    <Upload size={12} /> {t("settings.uploadAvatar")}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg"
-                      className="hidden"
-                      onChange={async (event) => {
-                        const file = event.target.files?.[0];
-                        if (!file) return;
-                        try {
-                          await uploadAvatar(file);
-                          toast(t("settings.saved"));
-                        } catch (err) {
-                          toast(err instanceof Error ? err.message : t("settings.savedFailed"), "error");
-                        }
-                      }}
-                    />
-                  </label>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <label className="btn btn-outline btn-sm cursor-pointer">
+                      <Upload size={12} /> {t("settings.uploadAvatar")}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        className="hidden"
+                        onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            await uploadAvatar(file);
+                            toast(t("settings.saved"));
+                          } catch (err) {
+                            toast(err instanceof Error ? err.message : t("settings.savedFailed"), "error");
+                          }
+                        }}
+                      />
+                    </label>
+                    {user.profile.avatar_url && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={async () => {
+                          try {
+                            await deleteAvatar();
+                            toast(t("settings.avatarRemoved"));
+                          } catch (err) {
+                            toast(err instanceof Error ? err.message : t("settings.savedFailed"), "error");
+                          }
+                        }}
+                      >
+                        <Trash2 size={12} /> {t("settings.removeAvatar")}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 

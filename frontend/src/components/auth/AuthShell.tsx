@@ -15,9 +15,8 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <div className="flex flex-col px-5 py-6 sm:px-10">
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl text-white" style={{ background: "linear-gradient(140deg, var(--accent), var(--green))" }}>
-              <Activity size={18} />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.svg" alt="" className="h-10 w-10 rounded-xl" width={40} height={40} />
             <span className="text-sm font-bold tracking-tight">{t("app.name")}</span>
           </Link>
           <div className="flex items-center gap-1.5">

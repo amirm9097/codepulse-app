@@ -64,9 +64,8 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
     <div className="flex h-full flex-col">
       <div className={cn("flex h-16 items-center border-b px-4", collapsed && "justify-center px-2")} style={{ borderColor: "var(--line)" }}>
         <Link href="/dashboard" className="flex items-center gap-2.5" onClick={onNavigate}>
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ background: "var(--green)" }}>
-            <Activity size={17} strokeWidth={2.2} />
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" className="h-9 w-9 shrink-0 rounded-xl" width={36} height={36} />
           {!collapsed && (
             <span className="text-[14px] font-semibold tracking-[-0.01em]">{t("app.name")}</span>
           )}

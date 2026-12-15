@@ -29,6 +29,22 @@ services:
         sync: false
       - key: ADMIN_URL_PATH
         value: control-panel
+      - key: DJANGO_EMAIL_BACKEND
+        value: django.core.mail.backends.smtp.EmailBackend
+      - key: DJANGO_EMAIL_HOST
+        sync: false
+      - key: DJANGO_EMAIL_PORT
+        value: "587"
+      - key: DJANGO_EMAIL_USER
+        sync: false
+      - key: DJANGO_EMAIL_PASSWORD
+        sync: false
+      - key: DJANGO_EMAIL_USE_TLS
+        value: "True"
+      - key: DJANGO_DEFAULT_FROM_EMAIL
+        sync: false
+      - key: AUTO_SYNC_MIN_INTERVAL_MINUTES
+        value: "10"
 
 databases:
   - name: codepulse-db

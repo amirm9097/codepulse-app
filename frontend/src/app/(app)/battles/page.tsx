@@ -20,7 +20,7 @@ type BattleList = {
   verified: boolean;
 };
 type Opponent = { id: number; display_name: string; competitive_rating: number; verified: boolean; in_battle: boolean };
-type Matchmaking = { waiting: boolean; queued_players: number };
+type Matchmaking = { waiting: boolean; queued_players: number; enabled: boolean };
 
 const ACTIVE = new Set(["pending", "accepted", "ready", "running"]);
 
@@ -109,7 +109,9 @@ export default function BattlesPage() {
         </article>
         <article className="card flex flex-col justify-between p-4">
           <p className="mini-label">{t("battles.queue")}</p>
-          {queue.data?.waiting ? (
+          {queue.data?.enabled === false ? (
+            <p className="muted mt-2 text-[11px]">{t("battles.randomOff")}</p>
+          ) : queue.data?.waiting ? (
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-[11px]"><Loader2 size={12} className="spin" /> {t("battles.waiting")}</span>
               <button className="btn btn-outline btn-sm" disabled={busy !== null} onClick={() => void call("/matchmaking/", "DELETE")}>{t("battles.leaveQueue")}</button>

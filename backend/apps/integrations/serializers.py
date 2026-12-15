@@ -43,6 +43,24 @@ class PlatformAccountSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         platform = attrs.get("platform", getattr(self.instance, "platform", None))
         handle = attrs.get("handle", getattr(self.instance, "handle", ""))
+        if self.instance is not None:
+            if platform != self.instance.platform:
+                raise serializers.ValidationError(
+                    {"platform": "Remove this connection and add it again to change the platform."}
+                )
+            if (
+                handle != self.instance.handle
+                and self.instance.platform == PlatformAccount.Platform.CODEFORCES
+                and self.instance.is_verified
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "handle": (
+                            "A verified Codeforces handle cannot be changed. Remove this "
+                            "connection and connect again to verify a new handle."
+                        )
+                    }
+                )
         if request:
             duplicates = PlatformAccount.objects.filter(user=request.user, platform=platform)
             if self.instance:

@@ -77,8 +77,8 @@ def _request(method, params=None, cache_seconds=300, timeout=20):
     return result
 
 
-def fetch_user_info(handle):
-    result = _request("user.info", {"handles": handle})
+def fetch_user_info(handle, cache_seconds=300):
+    result = _request("user.info", {"handles": handle}, cache_seconds=cache_seconds)
     if not isinstance(result, list) or not result:
         raise CodeforcesError(f'Codeforces handle "{handle}" was not found.')
     return result[0]

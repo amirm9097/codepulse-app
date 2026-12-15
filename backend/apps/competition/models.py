@@ -1,10 +1,87 @@
 import secrets
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
+
+
+class CompetitionSetting(models.Model):
+    """Admin-controlled switches and battle rating settings for the competition pages."""
+
+    class BattleRatingMode(models.TextChoices):
+        AUTO = "auto", "Players' average rating"
+        FIXED = "fixed", "Fixed rating"
+
+    random_battles_enabled = models.BooleanField(default=True)
+    battle_rating_mode = models.CharField(
+        max_length=8,
+        choices=BattleRatingMode.choices,
+        default=BattleRatingMode.AUTO,
+        help_text=(
+            "Auto uses the average competitive rating of the two players. "
+            "Fixed always uses the Battle rating below."
+        ),
+    )
+    battle_rating = models.PositiveIntegerField(
+        default=1200,
+        validators=[MinValueValidator(800), MaxValueValidator(3500)],
+        help_text="Target rating for battle problems when Fixed rating is selected.",
+    )
+    battle_rating_min = models.PositiveIntegerField(
+        default=800,
+        validators=[MinValueValidator(800), MaxValueValidator(3500)],
+        help_text="Lowest Codeforces problem rating that battles can use.",
+    )
+    battle_rating_max = models.PositiveIntegerField(
+        default=3500,
+        validators=[MinValueValidator(800), MaxValueValidator(3500)],
+        help_text="Highest Codeforces problem rating that battles can use.",
+    )
+    battle_rating_spread = models.PositiveIntegerField(
+        default=300,
+        validators=[MinValueValidator(0), MaxValueValidator(1000)],
+        help_text=(
+            "Largest allowed gap from the target rating. "
+            "The problem closest to the target is picked, so selection is predictable."
+        ),
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Competition settings"
+        verbose_name_plural = "Competition settings"
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(battle_rating_min__lte=models.F("battle_rating_max")),
+                name="competition_battle_rating_range_valid",
+            ),
+        ]
+
+    def clean(self):
+        errors = {}
+        if self.battle_rating_min > self.battle_rating_max:
+            errors["battle_rating_min"] = "Minimum rating must be less than or equal to maximum rating."
+        if self.battle_rating_mode == self.BattleRatingMode.FIXED and not (
+            self.battle_rating_min <= self.battle_rating <= self.battle_rating_max
+        ):
+            errors["battle_rating"] = "Battle rating must be inside the minimum and maximum range."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return "Competition settings"
 
 
 class CompetitiveProfile(models.Model):

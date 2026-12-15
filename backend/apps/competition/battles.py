@@ -14,7 +14,7 @@ from apps.notifications.services import notify
 
 from .display import display_name
 from .judging import JudgingError, accepted_at, choose_problem, solved_ids, verified_handle
-from .models import Battle, MatchmakingTicket
+from .models import Battle, CompetitionSetting, MatchmakingTicket
 from .ratings import profile_for
 
 INVITE_MINUTES = 10
@@ -30,6 +30,28 @@ class BattleError(Exception):
 def _base_rating(*users):
     ratings = [profile_for(user).rating for user in users]
     return round(sum(ratings) / len(ratings)) if ratings else 1200
+
+
+def _battle_problem(*users, exclude=()):
+    """Pick the battle problem from the admin-controlled rating settings.
+
+    Auto mode targets the players' average rating. Fixed mode always targets
+    the rating set in the admin panel. The result stays inside the admin
+    minimum/maximum band and is chosen deterministically by closest rating.
+    """
+    setting = CompetitionSetting.load()
+    if setting.battle_rating_mode == CompetitionSetting.BattleRatingMode.FIXED:
+        target = setting.battle_rating
+    else:
+        target = _base_rating(*users)
+    target = max(setting.battle_rating_min, min(target, setting.battle_rating_max))
+    return choose_problem(
+        target,
+        exclude=exclude,
+        min_rating=setting.battle_rating_min,
+        max_rating=setting.battle_rating_max,
+        spread=setting.battle_rating_spread,
+    )[0]
 
 
 def expire_stale():
@@ -130,7 +152,7 @@ def _start(battle):
     if not all(handles):
         raise BattleError("Both players need a verified Codeforces account to start.")
     excluded = solved_ids(battle.player1) | solved_ids(battle.player2)
-    problem = choose_problem(_base_rating(battle.player1, battle.player2), exclude=excluded)[0]
+    problem = _battle_problem(battle.player1, battle.player2, exclude=excluded)
     now = timezone.now()
     battle.problem_external_id = problem["external_id"]
     battle.problem_title = problem["title"]
@@ -246,6 +268,8 @@ def forfeit(user, battle):
 
 
 def join_queue(user):
+    if not CompetitionSetting.load().random_battles_enabled:
+        raise BattleError("Random battles are turned off by the admin.")
     if not verified_handle(user):
         raise BattleError("Verify your Codeforces account to use matchmaking.")
     expire_stale()
@@ -272,7 +296,7 @@ def join_queue(user):
         return {"status": "waiting", "ticket": ticket, "battle": None}
 
     excluded = solved_ids(user) | solved_ids(partner.user)
-    problem = choose_problem(round((ticket.rating + partner.rating) / 2), exclude=excluded)[0]
+    problem = _battle_problem(user, partner.user, exclude=excluded)
     now = timezone.now()
     with transaction.atomic():
         locked_ticket = MatchmakingTicket.objects.select_for_update().get(pk=ticket.pk)

@@ -10,7 +10,7 @@ from statistics import mean, median
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from apps.contests.models import Contest, RatingHistory
+from apps.contests.models import Contest, RatingHistory, UpcomingContest
 from apps.goals.models import Goal
 from apps.goals.services import goal_value, solved_total_for
 from apps.integrations.models import PlatformAccount
@@ -278,7 +278,30 @@ def overview(user):
     active_goals = Goal.objects.filter(user=user, status=Goal.Status.ACTIVE).order_by("deadline", "-created_at")[:5]
     solved_total = solved_total_for(user)
     now = timezone.now()
-    upcoming = Contest.objects.filter(user=user, start_at__gte=now).order_by("start_at")[:5]
+    shared_upcoming = list(UpcomingContest.objects.filter(start_at__gte=now).order_by("start_at")[:5])
+    upcoming_payload = [
+        {
+            "id": contest.pk,
+            "name": contest.name,
+            "platform": "codeforces",
+            "start_at": contest.start_at.isoformat(),
+            "url": contest.url,
+            "reminder": False,
+        }
+        for contest in shared_upcoming
+    ]
+    if not upcoming_payload:
+        upcoming_payload = [
+            {
+                "id": contest.id,
+                "name": contest.name,
+                "platform": contest.platform,
+                "start_at": contest.start_at.isoformat(),
+                "url": contest.url,
+                "reminder": contest.reminder,
+            }
+            for contest in Contest.objects.filter(user=user, start_at__gte=now).order_by("start_at")[:5]
+        ]
     ratings = RatingHistory.objects.filter(user=user).order_by("recorded_at")
     latest = ratings.last()
     best = ratings.order_by("-rating").first()
@@ -309,17 +332,7 @@ def overview(user):
         "unrated_solved": unrated_solved(user),
         "topics": topic_stats(user)[:10],
         "recent_activity": recent_activity(user),
-        "upcoming_contests": [
-            {
-                "id": contest.id,
-                "name": contest.name,
-                "platform": contest.platform,
-                "start_at": contest.start_at.isoformat(),
-                "url": contest.url,
-                "reminder": contest.reminder,
-            }
-            for contest in upcoming
-        ],
+        "upcoming_contests": upcoming_payload,
         "active_goals": [
             {
                 "id": goal.id,

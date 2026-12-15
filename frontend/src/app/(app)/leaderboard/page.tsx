@@ -40,7 +40,7 @@ function Podium({ rows }: { rows: LeaderboardEntry[] }) {
         const first = index === 0;
         return (
           <article
-            key={row.user_id}
+            key={`${index}-${row.user_id}`}
             className="card flex flex-col items-center p-3 text-center sm:p-4"
             style={{
               borderColor: first ? MEDALS[0] : "var(--line)",
@@ -103,29 +103,35 @@ export default function LeaderboardPage() {
 
       {data && !loading && (
         isTeams ? (
-          <section className="card mt-5 overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t("leaderboard.rank")}</th>
-                  <th>{t("leaderboard.teamName")}</th>
-                  <th>{t("teams.rating")}</th>
-                  <th>{t("leaderboard.wins")}</th>
-                  <th>{t("leaderboard.members")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(data as TeamBoard).rows.map((row) => (
-                  <tr key={row.team_id}>
-                    <td className="font-mono text-[11px]">{row.rank}</td>
-                    <td className="text-xs font-medium">{row.name}</td>
-                    <td className="text-xs">{formatNumber(row.rating, language)}</td>
-                    <td className="text-xs">{row.wins}–{row.losses}</td>
-                    <td className="text-xs">{formatNumber(row.members, language)}</td>
+          <section className="card mt-5 p-2 sm:p-3">
+            <div className="table-wrap">
+              <table className="cp-table">
+                <thead>
+                  <tr>
+                    <th>{t("leaderboard.rank")}</th>
+                    <th>{t("leaderboard.teamName")}</th>
+                    <th>{t("teams.rating")}</th>
+                    <th>{t("leaderboard.wins")}</th>
+                    <th>{t("leaderboard.members")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(data as TeamBoard).rows.map((row, index) => (
+                    <tr key={`${row.team_id}-${index}`}>
+                      <td className="font-mono text-[11px]">
+                        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold" style={{ background: index < 3 ? "var(--green-soft)" : "var(--bg2)", color: index < 3 ? "var(--accent)" : "var(--muted)" }}>
+                          {row.rank}
+                        </span>
+                      </td>
+                      <td className="text-xs font-medium">{row.name}</td>
+                      <td className="text-xs">{formatNumber(row.rating, language)}</td>
+                      <td className="text-xs">{row.wins}–{row.losses}</td>
+                      <td className="text-xs">{formatNumber(row.members, language)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             {(data as TeamBoard).rows.length === 0 && <div className="p-6"><EmptyState title={t("leaderboard.empty")} icon={<Trophy size={18} />} /></div>}
           </section>
         ) : (
@@ -151,8 +157,9 @@ export default function LeaderboardPage() {
                   <>
                     <Podium rows={board.rows.slice(0, 3)} />
                     {board.rows.length > 3 && (
-                      <section className="card mt-4 overflow-x-auto">
-                        <table className="table">
+                      <section className="card mt-4 p-2 sm:p-3">
+                        <div className="table-wrap">
+                        <table className="cp-table">
                           <thead>
                             <tr>
                               <th>{t("leaderboard.rank")}</th>
@@ -189,6 +196,7 @@ export default function LeaderboardPage() {
                             ))}
                           </tbody>
                         </table>
+                        </div>
                       </section>
                     )}
                   </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -11,7 +11,6 @@ import {
   Trash2,
   Trophy,
 } from "lucide-react";
-import { ContestForm } from "@/components/contests/ContestForm";
 import { RatingChart } from "@/components/charts";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -24,7 +23,7 @@ import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 import { formatCountdown, formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { platformColor, platformLabel } from "@/lib/utils";
-import type { Contest, ExternalContest, Page, RatingPoint } from "@/lib/types";
+import type { Contest, Page, RatingPoint } from "@/lib/types";
 
 type ContestStats = {
   total: number;
@@ -36,26 +35,34 @@ type ContestStats = {
   participated: number;
 };
 
+type PlatformContest = {
+  id: number;
+  external_id: string;
+  name: string;
+  url: string;
+  register_url?: string;
+  start_at: string;
+  duration_minutes: number;
+  kind: string;
+};
+
 export default function ContestsPage() {
   const { t, language } = useI18n();
   const { toast } = useToast();
   const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<Contest | null>(null);
-  const [external, setExternal] = useState<ExternalContest | null>(null);
   const [detail, setDetail] = useState<Contest | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Contest | null>(null);
   const [busy, setBusy] = useState(false);
-  const [discovering, setDiscovering] = useState(false);
-  const [discoverError, setDiscoverError] = useState("");
-  const [discovered, setDiscovered] = useState<ExternalContest[] | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [newProblem, setNewProblem] = useState("");
   const [nowTick, setNowTick] = useState(0);
-  const [now, setNow] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const syncedOnce = useRef(false);
 
   const contests = useApiResource<Page<Contest>>(`/contests/${buildQuery({ page_size: 60, ordering: "-start_at" })}`);
   const stats = useApiResource<ContestStats>("/contests/stats/");
   const ratings = useApiResource<RatingPoint[]>("/contests/rating_history/");
+  const platform = useApiResource<PlatformContest[]>("/contests/platform-upcoming/");
 
   useEffect(() => {
     setNow(Date.now());
@@ -66,16 +73,34 @@ export default function ContestsPage() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const { upcoming, history } = useMemo(() => {
-    const results = contests.data?.results ?? [];
-    return {
-      upcoming: results
-        .filter((contest) => new Date(contest.start_at).getTime() > now && contest.status !== "completed")
+  // Pull the user's rated Codeforces contests into the history tab once per visit.
+  useEffect(() => {
+    if (syncedOnce.current) return;
+    syncedOnce.current = true;
+    api<{ needs_verification?: boolean }>("/contests/sync-history/", { method: "POST" })
+      .then((result) => {
+        if (result.needs_verification) return;
+        void contests.reload(true);
+        void ratings.reload(true);
+        void stats.reload(true);
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const upcoming = useMemo(
+    () =>
+      [...(platform.data ?? [])]
+        .filter((contest) => new Date(contest.start_at).getTime() > now)
         .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()),
-      history: results
-        .filter((contest) => contest.status === "completed" || new Date(contest.start_at).getTime() <= now)
-        .sort((a, b) => new Date(b.start_at).getTime() - new Date(a.start_at).getTime()),
-    };
+    [platform.data, now],
+  );
+
+  const history = useMemo(() => {
+    const results = contests.data?.results ?? [];
+    return results
+      .filter((contest) => contest.status === "completed" || new Date(contest.start_at).getTime() <= now)
+      .sort((a, b) => new Date(b.start_at).getTime() - new Date(a.start_at).getTime());
   }, [contests.data, now]);
 
   async function saveCalendar() {
@@ -95,18 +120,21 @@ export default function ContestsPage() {
     }
   }
 
-  async function discover() {
-    setDiscovering(true);
-    setDiscoverError("");
+  async function syncHistory() {
+    setSyncing(true);
     try {
-      const response = await api<{ supported: boolean; detail: string; contests: ExternalContest[] }>("/contests/discover/?platform=codeforces");
-      setDiscovered(response.contests);
-      if (!response.supported) setDiscoverError(t("contests.unsupported"));
+      const result = await api<{ synced: number; needs_verification?: boolean }>("/contests/sync-history/", { method: "POST" });
+      if (result.needs_verification) {
+        toast(t("contests.verifyToSync"), "error");
+      } else {
+        toast(t("contests.synced", { count: result.synced }));
+      }
+      refreshAll();
+      void platform.reload(true);
     } catch (err) {
-      setDiscovered(null);
-      setDiscoverError(err instanceof Error ? err.message : t("contests.externalError"));
+      toast(err instanceof Error ? err.message : t("errors.generic"), "error");
     } finally {
-      setDiscovering(false);
+      setSyncing(false);
     }
   }
 
@@ -167,7 +195,7 @@ export default function ContestsPage() {
     }
   }
 
-  if (contests.loading && !contests.data) return <div className="page-container"><PageSkeleton /></div>;
+  if (contests.loading && !contests.data && platform.loading && !platform.data) return <div className="page-container"><PageSkeleton /></div>;
 
   if (contests.error && !contests.data) {
     return (
@@ -201,11 +229,8 @@ export default function ContestsPage() {
           <button className="btn btn-outline" onClick={() => void saveCalendar()}>
             <CalendarDays size={14} /> {t("contests.calendar")}
           </button>
-          <button className="btn btn-outline" onClick={() => void discover()} disabled={discovering}>
-            <RefreshCw size={14} className={discovering ? "spin" : ""} /> {t("contests.discover")}
-          </button>
-          <button className="btn btn-primary" onClick={() => { setEditing(null); setExternal(null); setFormOpen(true); }}>
-            <Plus size={15} /> {t("contests.add")}
+          <button className="btn btn-outline" onClick={() => void syncHistory()} disabled={syncing}>
+            <RefreshCw size={14} className={syncing ? "spin" : ""} /> {t("contests.syncHistory")}
           </button>
         </div>
       </div>
@@ -222,37 +247,6 @@ export default function ContestsPage() {
         ))}
       </div>
 
-      {discoverError && (
-        <div className="card mt-4 flex flex-wrap items-center gap-3 p-3.5 text-xs" style={{ borderColor: "rgba(241,108,114,.3)" }}>
-          <p style={{ color: "var(--error)" }}>{discoverError}</p>
-          <button className="btn btn-ghost btn-sm ms-auto" onClick={() => setDiscoverError("")}>{t("common.close")}</button>
-        </div>
-      )}
-      {discovered && (
-        <section className="card mt-4 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold">{t("contests.discovered")}</p>
-            <span className="badge badge-green">Codeforces API</span>
-          </div>
-          {discovered.length === 0 ? <p className="muted py-3 text-xs">{t("contests.noUpcoming")}</p> : (
-            <ul className="mt-3 grid gap-2 md:grid-cols-2">
-              {discovered.map((item) => (
-                <li key={item.external_id} className="surface-inset flex flex-wrap items-center gap-2 p-3">
-                  <span className="grid h-7 w-7 place-items-center rounded-lg text-[9px] font-bold" style={{ background: "var(--green-soft)", color: "var(--accent)" }}>CF</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium">{item.name}</p>
-                    <p className="muted text-[10px]">{formatDateTime(item.start_at, language)} · {formatNumber(item.duration_minutes, language)} {t("common.minutes")}</p>
-                  </div>
-                  <button className="btn btn-secondary btn-sm" onClick={() => { setEditing(null); setExternal(item); setFormOpen(true); }}>
-                    {t("contests.addFromDiscovery")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
       <div className="mt-5 flex items-center gap-2">
         <div className="flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)", background: "var(--card)" }}>
           {(["upcoming", "history"] as const).map((value) => (
@@ -268,36 +262,50 @@ export default function ContestsPage() {
         </div>
       </div>
 
-      <div className="mt-3 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
-        <div className="space-y-3">
+      <div className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-3">
           {tab === "upcoming" ? (
-            upcoming.length === 0 ? (
+            platform.loading && !platform.data ? (
+              <div className="card p-4"><PageSkeleton /></div>
+            ) : upcoming.length === 0 ? (
               <div className="card">
-                <EmptyState title={t("contests.noUpcoming")} body={t("contests.upcomingEmpty")} icon={<CalendarClock size={20} />} action={
-                  <button className="btn btn-primary" onClick={() => { setEditing(null); setExternal(null); setFormOpen(true); }}>{t("contests.add")}</button>
-                } />
+                <EmptyState title={t("contests.noUpcoming")} body={t("contests.upcomingEmpty")} icon={<CalendarClock size={20} />} />
               </div>
             ) : upcoming.map((contest) => (
-              <article key={contest.id} className="card card-hover flex flex-wrap items-center gap-3 p-4">
-                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl" style={{ background: "var(--green-soft)", color: "var(--accent)" }}>
-                  <Swords size={18} />
+              <article key={contest.external_id} className="card card-hover flex flex-wrap items-center gap-3 p-4">
+                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[10px] font-bold" style={{ background: "var(--green-soft)", color: "var(--accent)" }}>
+                  CF
                 </div>
                 <div className="min-w-0 flex-1">
-                  <button className="truncate text-sm font-semibold hover:text-[var(--accent)]" onClick={() => setDetail(contest)}>{contest.name}</button>
+                  <p className="truncate text-sm font-semibold">{contest.name}</p>
                   <p className="muted mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]">
-                    <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ background: platformColor(contest.platform) }} /> {platformLabel(contest.platform)}</span>
+                    <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ background: platformColor("codeforces") }} /> {platformLabel("codeforces")}</span>
                     <span>·</span>
                     <span>{formatDateTime(contest.start_at, language)}</span>
-                    {contest.reminder && <Badge tone="amber">{t("contests.reminder")}</Badge>}
+                    {contest.duration_minutes > 0 && (
+                      <>
+                        <span>·</span>
+                        <span>{formatNumber(contest.duration_minutes, language)} {t("common.minutes")}</span>
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="text-end">
                   <p className="mini-label">{t("contests.countdown")}</p>
                   <p className="mt-0.5 text-xs font-bold" style={{ color: "var(--accent)" }} key={nowTick}>{formatCountdown(contest.start_at, language)}</p>
                 </div>
-                <div className="flex gap-1.5">
-                  {contest.url && <a href={contest.url} target="_blank" rel="noreferrer noopener" className="icon-btn h-8 w-8" aria-label={t("problems.url")}><ExternalLink size={13} /></a>}
-                  <button className="btn btn-secondary btn-sm" onClick={() => { setEditing(contest); setExternal(null); setFormOpen(true); }}>{t("common.edit")}</button>
+                <div className="flex items-center gap-1.5">
+                  <a
+                    href={contest.register_url ?? `https://codeforces.com/contestRegistration/${contest.external_id}`}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="btn btn-primary btn-sm"
+                  >
+                    {t("contests.register")} <ExternalLink size={12} />
+                  </a>
+                  <a href={contest.url} target="_blank" rel="noreferrer noopener" className="icon-btn h-8 w-8" aria-label={t("problems.url")}>
+                    <ExternalLink size={13} />
+                  </a>
                 </div>
               </article>
             ))
@@ -350,7 +358,7 @@ export default function ContestsPage() {
           )}
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <section className="card p-5">
             <h2 className="section-title">{t("overview.ratingProgression")}</h2>
             <div className="mt-4">
@@ -376,14 +384,6 @@ export default function ContestsPage() {
         </div>
       </div>
 
-      <ContestForm
-        open={formOpen}
-        contest={editing}
-        external={external}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => { toast(t("contests.saved")); refreshAll(); }}
-      />
-
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={t("common.delete")}
@@ -398,10 +398,7 @@ export default function ContestsPage() {
         onClose={() => setDetail(null)}
         title={detail?.name ?? ""}
         footer={detail ? (
-          <>
-            <button className="btn btn-outline" onClick={() => { setEditing(detail); setExternal(null); setFormOpen(true); }}>{t("common.edit")}</button>
-            <button className="btn btn-danger" onClick={() => setDeleteTarget(detail)}><Trash2 size={14} /> {t("common.delete")}</button>
-          </>
+          <button className="btn btn-danger" onClick={() => setDeleteTarget(detail)}><Trash2 size={14} /> {t("common.delete")}</button>
         ) : null}
       >
         {detail && (

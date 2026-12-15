@@ -1,5 +1,6 @@
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
@@ -21,7 +22,37 @@ if not SECRET_KEY or (
 ):
     raise ImproperlyConfigured("Set a unique DJANGO_SECRET_KEY of at least 50 characters in backend/.env.")
 
-ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["127.0.0.1", "localhost"])
+if DEBUG:
+    ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["127.0.0.1", "localhost"])
+else:
+    if not env("DJANGO_ALLOWED_HOSTS", default="").strip():
+        raise ImproperlyConfigured(
+            "Set DJANGO_ALLOWED_HOSTS in production to the comma-separated host names served by this API."
+        )
+    ALLOWED_HOSTS = [host.strip() for host in env.list("DJANGO_ALLOWED_HOSTS") if host.strip()]
+    if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured(
+            "DJANGO_ALLOWED_HOSTS must list explicit host names and cannot contain '*'."
+        )
+
+
+def _production_origins(name):
+    if not env(name, default="").strip():
+        raise ImproperlyConfigured(
+            f"Set {name} in production to a comma-separated list of full frontend origins."
+        )
+    origins = [origin.strip() for origin in env.list(name) if origin.strip()]
+    if not origins:
+        raise ImproperlyConfigured(f"Set {name} in production to at least one full frontend origin.")
+    for origin in origins:
+        parsed = urlparse(origin)
+        if origin == "*" or parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ImproperlyConfigured(
+                f"{name} must contain full origins with http:// or https:// and cannot contain '*'."
+            )
+        if origin.endswith("/"):
+            raise ImproperlyConfigured(f"{name} origins must not end with '/'.")
+    return origins
 
 INSTALLED_APPS = [
     "apps.core.admin_config.CodepulseAdminConfig",
@@ -113,13 +144,17 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
-CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000", "http://127.0.0.1:3000"])
+if DEBUG:
+    CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000", "http://127.0.0.1:3000"])
+    CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=CORS_ALLOWED_ORIGINS)
+else:
+    CORS_ALLOWED_ORIGINS = _production_origins("CORS_ALLOWED_ORIGINS")
+    CSRF_TRUSTED_ORIGINS = _production_origins("CSRF_TRUSTED_ORIGINS")
 # In development, allow any local port so `next dev` can pick a free one.
 CORS_ALLOWED_ORIGIN_REGEXES = env.list(
     "CORS_ALLOWED_ORIGIN_REGEXES",
     default=[r"^http://localhost:\d+$", r"^http://127\.0\.0\.1:\d+$"] if DEBUG else [],
 )
-CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=CORS_ALLOWED_ORIGINS)
 CORS_ALLOW_CREDENTIALS = False
 
 REST_FRAMEWORK = {
@@ -167,15 +202,61 @@ CACHES = {"default": {
     "TIMEOUT": 300,
 }}
 
-# Email delivery. Uses the console backend locally; configure SMTP credentials for production.
-EMAIL_BACKEND = env("DJANGO_EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+# Email delivery. Uses the console backend locally; production must use real email.
+EMAIL_BACKEND = env(
+    "DJANGO_EMAIL_BACKEND",
+    default=(
+        "django.core.mail.backends.console.EmailBackend"
+        if DEBUG
+        else "django.core.mail.backends.smtp.EmailBackend"
+    ),
+)
 EMAIL_HOST = env("DJANGO_EMAIL_HOST", default="")
 EMAIL_PORT = env.int("DJANGO_EMAIL_PORT", default=587)
 EMAIL_HOST_USER = env("DJANGO_EMAIL_USER", default="")
 EMAIL_HOST_PASSWORD = env("DJANGO_EMAIL_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("DJANGO_EMAIL_USE_TLS", default=True)
-DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default="CODEPULSE <noreply@codepulse.local>")
-FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
+DEFAULT_FROM_EMAIL = env(
+    "DJANGO_DEFAULT_FROM_EMAIL",
+    default="CODEPULSE <noreply@codepulse.local>" if DEBUG else "",
+).strip()
+FRONTEND_URL = env(
+    "FRONTEND_URL",
+    default="http://localhost:3000" if DEBUG else "",
+).strip().rstrip("/")
+if not DEBUG:
+    if EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
+        raise ImproperlyConfigured(
+            "Set DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend in production. "
+            "The console and file-based backends only print reset links to logs."
+        )
+    missing_email = [
+        name
+        for name, value in (
+            ("DJANGO_EMAIL_HOST", EMAIL_HOST),
+            ("DJANGO_EMAIL_USER", EMAIL_HOST_USER),
+            ("DJANGO_EMAIL_PASSWORD", EMAIL_HOST_PASSWORD),
+            ("DJANGO_DEFAULT_FROM_EMAIL", DEFAULT_FROM_EMAIL),
+        )
+        if not value or "change-me" in value.lower() or "replace-with" in value.lower()
+    ]
+    if missing_email or EMAIL_PORT < 1:
+        raise ImproperlyConfigured(
+            "Set DJANGO_EMAIL_HOST, DJANGO_EMAIL_PORT, DJANGO_EMAIL_USER, DJANGO_EMAIL_PASSWORD, "
+            "and DJANGO_DEFAULT_FROM_EMAIL for production SMTP email."
+        )
+    if not FRONTEND_URL:
+        raise ImproperlyConfigured(
+            "Set FRONTEND_URL in production to the public frontend base URL, for example https://app.example.com."
+        )
+    parsed_frontend = urlparse(FRONTEND_URL)
+    if parsed_frontend.scheme not in ("http", "https") or not parsed_frontend.netloc:
+        raise ImproperlyConfigured("FRONTEND_URL must be a full http:// or https:// URL.")
+    frontend_origin = f"{parsed_frontend.scheme}://{parsed_frontend.netloc}"
+    if frontend_origin not in CORS_ALLOWED_ORIGINS:
+        raise ImproperlyConfigured(
+            "CORS_ALLOWED_ORIGINS must include the FRONTEND_URL origin so the frontend can call the API."
+        )
 
 # Codeforces public API is used for supported synchronization.
 CODEFORCES_API_BASE = env("CODEFORCES_API_BASE", default="https://codeforces.com/api")

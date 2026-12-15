@@ -1,4 +1,4 @@
-from datetime import timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.db.models import Count, Q
 from django.http import HttpResponse
@@ -159,12 +159,76 @@ class ContestViewSet(viewsets.ModelViewSet):
                 "external_id": row.external_id,
                 "name": row.name,
                 "url": row.url,
+                "register_url": f"https://codeforces.com/contestRegistration/{row.external_id}",
                 "start_at": row.start_at,
                 "duration_minutes": row.duration_minutes,
                 "kind": row.kind,
             }
             for row in rows
         ])
+
+    @action(detail=False, methods=["post"], url_path="sync-history")
+    def sync_history(self, request):
+        """Import the user's rated contests from Codeforces into the history tab."""
+        from apps.competition.judging import verified_handle
+        from apps.integrations.codeforces import fetch_contest_catalog, fetch_user_ratings
+
+        handle = verified_handle(request.user)
+        if not handle:
+            return Response(
+                {
+                    "detail": "Verify your Codeforces account to sync contest history.",
+                    "synced": 0,
+                    "needs_verification": True,
+                }
+            )
+        try:
+            ratings = fetch_user_ratings(handle)
+        except CodeforcesError as exc:
+            return Response({"detail": str(exc), "synced": 0}, status=status.HTTP_502_BAD_GATEWAY)
+        if not ratings:
+            return Response({"synced": 0, "ratings_created": 0})
+        catalog = fetch_contest_catalog()
+        synced = 0
+        ratings_created = 0
+        for entry in ratings:
+            if not isinstance(entry, dict):
+                continue
+            contest_id = entry.get("contestId")
+            updated_at = entry.get("ratingUpdateTimeSeconds")
+            if contest_id is None or not isinstance(updated_at, int):
+                continue
+            meta = catalog.get(contest_id, {})
+            start_timestamp = meta.get("startTimeSeconds") or updated_at
+            start_at = datetime.fromtimestamp(start_timestamp, tz=dt_timezone.utc)
+            duration = meta.get("durationSeconds")
+            defaults = {
+                "name": entry.get("contestName") or meta.get("name") or f"Codeforces contest {contest_id}",
+                "url": f"https://codeforces.com/contest/{contest_id}",
+                "start_at": start_at,
+                "status": Contest.Status.COMPLETED,
+                "rank": entry.get("rank"),
+                "rating_before": entry.get("oldRating"),
+                "rating_after": entry.get("newRating"),
+            }
+            if isinstance(duration, int) and duration > 0:
+                defaults["end_at"] = start_at + timedelta(seconds=duration)
+            contest, _ = Contest.objects.update_or_create(
+                user=request.user,
+                platform="codeforces",
+                external_id=str(contest_id),
+                defaults=defaults,
+            )
+            when = datetime.fromtimestamp(updated_at, tz=dt_timezone.utc)
+            _, was_created = RatingHistory.objects.update_or_create(
+                user=request.user,
+                platform="codeforces",
+                recorded_at=when,
+                defaults={"rating": entry.get("newRating") or 0, "rank": entry.get("rank"), "contest": contest},
+            )
+            ratings_created += 1 if was_created else 0
+            synced += 1
+        return Response({"synced": synced, "ratings_created": ratings_created})
 
     @action(detail=False, methods=["get"])
     def discover(self, request):
