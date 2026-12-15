@@ -1,5 +1,7 @@
 # CODEPULSE
 
+**English** | [فارسی](README%28persian%29.md)
+
 CODEPULSE is a competitive-programming progress workspace. Track problems, contests, goals, and spaced reviews. Read real analytics from your own records and train with daily practice, learning paths, 1v1 battles, tournaments, teams, and leaderboards. The interface supports English and Persian with right-to-left layout.
 
 The repository has two apps:
