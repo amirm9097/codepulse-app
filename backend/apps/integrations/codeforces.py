@@ -34,7 +34,7 @@ class CodeforcesError(Exception):
     pass
 
 
-def _request(method, params=None, cache_seconds=300, timeout=20):
+def _request(method, params=None, cache_seconds=300, timeout=20, attempts=2):
     params = params or {}
     cache_key = f"cf:{method}:{urllib.parse.urlencode(sorted(params.items()))}"
     if cache_seconds:
@@ -47,7 +47,7 @@ def _request(method, params=None, cache_seconds=300, timeout=20):
 
     payload = None
     last_error = None
-    for attempt in range(2):
+    for attempt in range(max(attempts, 1)):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
@@ -59,7 +59,7 @@ def _request(method, params=None, cache_seconds=300, timeout=20):
             last_error = exc
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             last_error = exc
-        if attempt == 0:
+        if attempt + 1 < attempts:
             time.sleep(0.5)
 
     if payload is None:
@@ -78,7 +78,7 @@ def _request(method, params=None, cache_seconds=300, timeout=20):
 
 
 def fetch_user_info(handle, cache_seconds=300):
-    result = _request("user.info", {"handles": handle}, cache_seconds=cache_seconds)
+    result = _request("user.info", {"handles": handle}, cache_seconds=cache_seconds, timeout=12)
     if not isinstance(result, list) or not result:
         raise CodeforcesError(f'Codeforces handle "{handle}" was not found.')
     return result[0]
@@ -98,7 +98,7 @@ def fetch_user_status(handle, cache_seconds=300):
                 "user.status",
                 {"handle": handle, "from": offset, "count": page_size},
                 cache_seconds=cache_seconds,
-                timeout=30,
+                timeout=20,
             )
         except CodeforcesError as exc:
             message = str(exc).lower()
@@ -119,7 +119,7 @@ def fetch_user_status(handle, cache_seconds=300):
 
 def fetch_user_ratings(handle):
     try:
-        result = _request("user.rating", {"handle": handle}, cache_seconds=600)
+        result = _request("user.rating", {"handle": handle}, cache_seconds=600, timeout=12)
     except CodeforcesError as exc:
         if "not found" in str(exc).lower():
             return []
@@ -159,7 +159,7 @@ def fetch_profile_solved_total(handle):
         headers={"User-Agent": BROWSER_USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with urllib.request.urlopen(request, timeout=8) as response:
             html = response.read().decode("utf-8", errors="ignore")
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
         return None
@@ -172,7 +172,8 @@ def fetch_profile_solved_total(handle):
 def fetch_problem_catalog():
     """Return {(contestId, index): problem} from the official problemset."""
     try:
-        result = _request("problemset.problems", cache_seconds=6 * 3600, timeout=45)
+        # Optional enrichment: one short attempt only, never retry a large download.
+        result = _request("problemset.problems", cache_seconds=6 * 3600, timeout=15, attempts=1)
     except CodeforcesError:
         return {}
     if not isinstance(result, dict):
@@ -192,7 +193,8 @@ def fetch_problem_catalog():
 def fetch_contest_catalog():
     """Return {contestId: contest} for rated contest metadata."""
     try:
-        result = _request("contest.list", {"gym": "false"}, cache_seconds=6 * 3600, timeout=30)
+        # Optional metadata: one short attempt only, never retry a large download.
+        result = _request("contest.list", {"gym": "false"}, cache_seconds=6 * 3600, timeout=15, attempts=1)
     except CodeforcesError:
         return {}
     if not isinstance(result, list):

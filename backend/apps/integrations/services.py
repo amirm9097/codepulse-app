@@ -73,6 +73,12 @@ class SyncError(Exception):
     pass
 
 
+# Optional enrichment (profile total and problem/contest catalogs) is skipped
+# when the required Codeforces calls already used this much time. This keeps a
+# sync inside serverless function time limits instead of timing out.
+OPTIONAL_ENRICHMENT_BUDGET_SECONDS = 25
+
+
 def sync_account(account):
     if account.platform != PlatformAccount.Platform.CODEFORCES:
         raise SyncError("This platform does not offer a supported public API. Use manual import instead.")
@@ -85,8 +91,11 @@ def sync_account(account):
     started = time.monotonic()
     record = SyncRecord.objects.create(account=account, status=SyncRecord.Status.FAILED)
     try:
+        def has_budget():
+            return time.monotonic() - started < OPTIONAL_ENRICHMENT_BUDGET_SECONDS
+
         info = fetch_user_info(account.handle)
-        profile_solved = fetch_profile_solved_total(account.handle)
+        profile_solved = fetch_profile_solved_total(account.handle) if has_budget() else None
         if profile_solved is None:
             # A temporary profile-page failure must not erase the last known total.
             profile_solved = (account.metadata or {}).get("profile_solved_total")
@@ -94,7 +103,7 @@ def sync_account(account):
         ratings = fetch_user_ratings(account.handle)
         # The official catalog is the source of truth for rating and tags.
         # If it is temporarily unavailable, keep the values from submissions.
-        catalog = fetch_problem_catalog()
+        catalog = fetch_problem_catalog() if has_budget() else {}
         mapped = map_submissions(submissions, catalog)
         contest_solved = Counter(item["contest_id"] for item in mapped)
 
@@ -121,7 +130,7 @@ def sync_account(account):
                 created += 1 if was_created else 0
                 updated += 0 if was_created else 1
 
-            contest_catalog = fetch_contest_catalog() if ratings else {}
+            contest_catalog = fetch_contest_catalog() if ratings and has_budget() else {}
             rating_created = 0
             contests_synced = 0
             for entry in ratings:

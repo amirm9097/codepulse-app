@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from django.conf import settings
@@ -27,6 +28,8 @@ from .verification import (
     start_challenge,
     verify_challenge,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SyncThrottle(SimpleRateThrottle):
@@ -100,12 +103,6 @@ class PlatformAccountViewSet(viewsets.ModelViewSet):
     def auto_sync(self, request):
         """Sync connected accounts on app load, but only when their data is stale."""
         purge_unverified_accounts()
-        try:
-            from apps.contests.upcoming import sync_upcoming_contests
-
-            sync_upcoming_contests()
-        except Exception:  # a contest refresh must never break the page
-            pass
         minutes = max(int(settings.AUTO_SYNC_MIN_INTERVAL_MINUTES), 0)
         cutoff = timezone.now() - timedelta(minutes=minutes)
         accounts = list(self.get_queryset().filter(auto_sync=True))
@@ -118,9 +115,16 @@ class PlatformAccountViewSet(viewsets.ModelViewSet):
                 continue
             try:
                 records.append(sync_account(account))
-            except SyncError:
+            except SyncError as exc:
                 # A failed automatic sync must not break the page load.
+                logger.warning("Auto sync failed for account %s: %s", account.pk, exc)
                 continue
+        try:
+            from apps.contests.upcoming import sync_upcoming_contests
+
+            sync_upcoming_contests()
+        except Exception as exc:  # a contest refresh must never break the page
+            logger.warning("Upcoming contest refresh failed: %s", exc)
         return Response({
             "synced": len(records),
             "records": SyncRecordSerializer(records, many=True).data,
@@ -140,6 +144,7 @@ class PlatformAccountViewSet(viewsets.ModelViewSet):
         try:
             record = sync_account(account)
         except SyncError as exc:
+            logger.warning("Sync failed for account %s: %s", account.pk, exc)
             account.refresh_from_db()
             return Response(
                 {"detail": str(exc), "account": self.get_serializer(account).data},
