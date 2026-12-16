@@ -1,0 +1,4 @@
+# Keep Linux deployment files free of CRLF line endings.
+*.sh text eol=lf
+deploy/oracle/Caddyfile.template text eol=lf
+deploy/oracle/*.service text eol=lf
