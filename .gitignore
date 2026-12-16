@@ -10,3 +10,6 @@ staticfiles/
 media/
 .coverage
 .pytest_cache/
+
+# Local deployment secrets (never commit)
+/deploy/oracle/secrets.env

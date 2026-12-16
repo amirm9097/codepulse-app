@@ -1,0 +1,12 @@
+__ORIGIN__ {
+	encode zstd gzip
+
+	@codepulse_backend path /api/* /control-panel /control-panel/* /static/* /media/*
+	handle @codepulse_backend {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
