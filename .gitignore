@@ -10,6 +10,7 @@ staticfiles/
 media/
 .coverage
 .pytest_cache/
+.vercel/
 
 # Local deployment secrets (never commit)
-/deploy/oracle/secrets.env
+/deploy/vercel-render/secrets.env

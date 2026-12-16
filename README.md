@@ -238,24 +238,31 @@ Notes:
 
 ### Backend (Render blueprint in `render.yaml`)
 
-The backend runs with Gunicorn. `backend/build.sh` installs requirements, runs `collectstatic`, and applies migrations. Configure these environment variables on the host:
+The backend runs with Gunicorn. `backend/build.sh` installs requirements, runs `collectstatic`, applies migrations, and creates the first admin when `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set. The full step-by-step Vercel + Render guide is in [`deploy/vercel-render/README.md`](deploy/vercel-render/README.md).
+
+Use Neon Free PostgreSQL for `DATABASE_URL`. Render's free Postgres expires 30 days after creation. Configure these environment variables on Render:
 
 - `DJANGO_DEBUG=False`
 - `DJANGO_SECRET_KEY` (Render `generateValue: true` is supported)
-- `DATABASE_URL` from the managed PostgreSQL database
-- `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`
-- `DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS`, `DJANGO_DEFAULT_FROM_EMAIL`
+- `DATABASE_URL` from Neon Free PostgreSQL
+- `DJANGO_ALLOWED_HOSTS` = public Render hostname
+- `CORS_ALLOWED_ORIGINS` = public Vercel origin
+- `CSRF_TRUSTED_ORIGINS` = Render origin plus Vercel origin (so the admin panel can log in)
+- `FRONTEND_URL` = public Vercel origin
+- `DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `DJANGO_EMAIL_HOST=smtp.resend.com`, `DJANGO_EMAIL_PORT=2587`, `DJANGO_EMAIL_USER=resend`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS=True`, `DJANGO_DEFAULT_FROM_EMAIL`
 - `ADMIN_URL_PATH` and optional sync/grace interval settings
+
+Render Free blocks SMTP ports 25, 465, and 587. Resend supports STARTTLS on port 2587, so use that port. Render Free sleeps after 15 minutes without inbound traffic; monitor `/api/ping/` every 5 minutes with a free uptime monitor to keep the API awake. Do not monitor `/api/health/` or keep the database awake; Neon Free has a 100 CU-hour monthly limit.
 
 Required values with `sync: false` in `render.yaml` must be entered in the host dashboard before the service starts. Missing values stop startup with a clear error.
 
 In production Django enables HTTPS redirect, HSTS (including subdomains and preload), secure session/CSRF cookies, and trusts `X-Forwarded-Proto`.
 
-### Frontend (for example Vercel)
+### Frontend (Vercel)
 
-- Set `NEXT_PUBLIC_API_URL` to the public production API base, including `/api`.
-- Build with `npm run build` after the variable is set.
-- Verify the deployed origin is listed in backend `CORS_ALLOWED_ORIGINS` and backend `FRONTEND_URL` matches the public frontend URL.
+- Import the repository with Root Directory set to `frontend`. `frontend/vercel.json` runs `npm ci` and `npm run build`.
+- Set `NEXT_PUBLIC_API_URL` to the public Render API base, including `/api`, for example `https://codepulse-api.onrender.com/api`.
+- Verify the deployed origin is listed in backend `CORS_ALLOWED_ORIGINS`, backend `CSRF_TRUSTED_ORIGINS`, and `FRONTEND_URL` matches the public frontend URL.
 - Do not deploy secrets in `NEXT_PUBLIC_*` variables.
 
 ### Validation before deploy

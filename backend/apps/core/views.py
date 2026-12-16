@@ -99,6 +99,16 @@ class SearchView(APIView):
         })
 
 
+class PingView(APIView):
+    """Lightweight public check that does not touch the database."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({"status": "ok"})
+
+
 class HealthView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []

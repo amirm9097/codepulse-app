@@ -5,7 +5,7 @@ services:
     plan: free
     region: frankfurt
     rootDir: backend
-    buildCommand: "./build.sh"
+    buildCommand: "bash build.sh"
     startCommand: "gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
     healthCheckPath: /api/health/
     envVars:
@@ -15,16 +15,21 @@ services:
         value: "False"
       - key: DJANGO_SECRET_KEY
         generateValue: true
+      # Use a free Neon PostgreSQL connection string. Render's free Postgres
+      # expires after 30 days and deletes all data after a short grace period.
       - key: DATABASE_URL
-        fromDatabase:
-          name: codepulse-db
-          property: connectionString
+        sync: false
+      # Enter the public Render hostname, for example codepulse-api.onrender.com.
       - key: DJANGO_ALLOWED_HOSTS
         sync: false
+      # Enter the exact Vercel production origin, without a trailing slash.
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      # Include both the Render API origin and the Vercel origin:
+      # https://codepulse-api.onrender.com,https://your-frontend.vercel.app
       - key: CSRF_TRUSTED_ORIGINS
         sync: false
+      # Enter the exact Vercel production origin, for example https://your-frontend.vercel.app.
       - key: FRONTEND_URL
         sync: false
       - key: ADMIN_URL_PATH
@@ -32,21 +37,19 @@ services:
       - key: DJANGO_EMAIL_BACKEND
         value: django.core.mail.backends.smtp.EmailBackend
       - key: DJANGO_EMAIL_HOST
-        sync: false
+        value: smtp.resend.com
+      # Render free web services block ports 25, 465, and 587.
+      # Resend supports STARTTLS on alternate port 2587.
       - key: DJANGO_EMAIL_PORT
-        value: "587"
+        value: "2587"
       - key: DJANGO_EMAIL_USER
-        sync: false
+        value: resend
+      # Enter the Resend API key as the SMTP password.
       - key: DJANGO_EMAIL_PASSWORD
         sync: false
       - key: DJANGO_EMAIL_USE_TLS
         value: "True"
       - key: DJANGO_DEFAULT_FROM_EMAIL
-        sync: false
+        value: onboarding@resend.dev
       - key: AUTO_SYNC_MIN_INTERVAL_MINUTES
         value: "10"
-
-databases:
-  - name: codepulse-db
-    plan: free
-    region: frankfurt

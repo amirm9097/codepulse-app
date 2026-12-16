@@ -150,3 +150,8 @@ class AnalyticsAPITests(TestCase):
         response = APIClient().get("/api/health/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["database"], "ok")
+
+    def test_ping_endpoint_is_public(self):
+        response = APIClient().get("/api/ping/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "ok")
