@@ -13,7 +13,7 @@ No Docker is used. The commands below run on native Windows 11 with Git Bash or 
 
 ## Architecture
 
-- Backend entry point: `backend/config/wsgi.py` (Gunicorn in production).
+- Backend entry point: `backend/config/wsgi.py` (Vercel Functions in production).
 - REST API prefix: `/api/`.
 - Admin control panel: `/control-panel/` by default (`ADMIN_URL_PATH`). Only superusers can open it.
 - Authentication: JWT access token (15 minutes) plus rotating/blacklisting refresh token (7 days). Each API view filters data by the authenticated user.
@@ -94,7 +94,7 @@ All figures come from stored records. Sample data exists only when a developer r
 
 ## Requirements
 
-- Python 3.12 or newer (Render configures 3.12.6)
+- Python 3.12 (Vercel uses `backend/.python-version`)
 - Node.js 20.9 or newer
 - PostgreSQL 16 or newer
 - Git Bash or PowerShell on Windows
@@ -184,7 +184,7 @@ Open `http://localhost:3000`.
 
 ### Backend (`backend/.env` or host environment)
 
-Local development values are listed in `backend/.env.example`. Production values must be set on the host (Render blueprint keys are in `render.yaml`).
+Local development values are listed in `backend/.env.example`. Production values must be set in the Vercel project environment (see `deploy/vercel/README.md`).
 
 | Variable | Purpose |
 | --- | --- |
@@ -209,7 +209,7 @@ Local development values are listed in `backend/.env.example`. Production values
 | `ADMIN_URL_PATH` | Admin control-panel path, default `control-panel` |
 | `CODEFORCES_API_BASE` | Codeforces API base, default `https://codeforces.com/api` |
 | `CODEFORCES_PROFILE_BASE` | Profile mirror base, default `https://codeforces.me/profile` |
-| `AUTO_SYNC_MIN_INTERVAL_MINUTES` | Minimum automatic sync interval, default 0 locally, 10 in `render.yaml` |
+| `AUTO_SYNC_MIN_INTERVAL_MINUTES` | Minimum automatic sync interval, default 0 locally, 10 in the production setup |
 | `UNVERIFIED_ACCOUNT_GRACE_HOURS` | Hours before an unverified account is removed, default 72 |
 | `UPCOMING_CONTEST_SYNC_HOURS` | Upcoming contest refresh interval, default 12 |
 
@@ -236,33 +236,34 @@ Notes:
 
 ## Production configuration
 
-### Backend (Render blueprint in `render.yaml`)
+### Backend (Vercel Functions)
 
-The backend runs with Gunicorn. `backend/build.sh` installs requirements, runs `collectstatic`, applies migrations, and creates the first admin when `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set. The full step-by-step Vercel + Render guide is in [`deploy/vercel-render/README.md`](deploy/vercel-render/README.md).
+The backend deploys as a Django app on Vercel Functions. The Vercel project uses Root Directory `backend`. `backend/vercel.json` runs `python build.py` during the build. `backend/build.py` applies migrations, collects static files, and creates the first admin when `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set. The full step-by-step guide is in [`deploy/vercel/README.md`](deploy/vercel/README.md).
 
-Use Neon Free PostgreSQL for `DATABASE_URL`. Render's free Postgres expires 30 days after creation. Configure these environment variables on Render:
+Use Neon Free PostgreSQL for `DATABASE_URL`. Set these environment variables in the Vercel backend project for Production:
 
 - `DJANGO_DEBUG=False`
-- `DJANGO_SECRET_KEY` (Render `generateValue: true` is supported)
-- `DATABASE_URL` from Neon Free PostgreSQL
-- `DJANGO_ALLOWED_HOSTS` = public Render hostname
-- `CORS_ALLOWED_ORIGINS` = public Vercel origin
-- `CSRF_TRUSTED_ORIGINS` = Render origin plus Vercel origin (so the admin panel can log in)
-- `FRONTEND_URL` = public Vercel origin
+- `DJANGO_SECRET_KEY` (random value of at least 50 characters)
+- `DATABASE_URL` from Neon Free PostgreSQL (pooled connection string)
+- `DATABASE_URL_UNPOOLED` from Neon (direct connection string, optional but recommended for migrations)
+- `DJANGO_ALLOWED_HOSTS` = public Vercel backend hostname
+- `CORS_ALLOWED_ORIGINS` = public frontend origin
+- `CSRF_TRUSTED_ORIGINS` = backend origin plus frontend origin (so the admin panel can log in)
+- `FRONTEND_URL` = public frontend origin
 - `DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `DJANGO_EMAIL_HOST=smtp.resend.com`, `DJANGO_EMAIL_PORT=2587`, `DJANGO_EMAIL_USER=resend`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS=True`, `DJANGO_DEFAULT_FROM_EMAIL`
 - `ADMIN_URL_PATH` and optional sync/grace interval settings
 
-Render Free blocks SMTP ports 25, 465, and 587. Resend supports STARTTLS on port 2587, so use that port. Render Free sleeps after 15 minutes without inbound traffic; monitor `/api/ping/` every 5 minutes with a free uptime monitor to keep the API awake. Do not monitor `/api/health/` or keep the database awake; Neon Free has a 100 CU-hour monthly limit.
+Vercel Functions do not sleep for 15 minutes like Render Free. They can have a short cold start on the first request. Vercel blocks outbound port 25 only, so Resend port 2587 is allowed. Uploaded media uses `/tmp/codepulse-media` on Vercel and is temporary; use object storage if avatars must be permanent.
 
-Required values with `sync: false` in `render.yaml` must be entered in the host dashboard before the service starts. Missing values stop startup with a clear error.
+Missing production values stop startup with a clear error.
 
 In production Django enables HTTPS redirect, HSTS (including subdomains and preload), secure session/CSRF cookies, and trusts `X-Forwarded-Proto`.
 
 ### Frontend (Vercel)
 
 - Import the repository with Root Directory set to `frontend`. `frontend/vercel.json` runs `npm ci` and `npm run build`.
-- Set `NEXT_PUBLIC_API_URL` to the public Render API base, including `/api`, for example `https://codepulse-api.onrender.com/api`.
-- Verify the deployed origin is listed in backend `CORS_ALLOWED_ORIGINS`, backend `CSRF_TRUSTED_ORIGINS`, and `FRONTEND_URL` matches the public frontend URL.
+- Set `NEXT_PUBLIC_API_URL` to the public Vercel backend base, including `/api`, for example `https://codepulse-api.vercel.app/api`.
+- Verify the deployed origin is listed in backend `CORS_ALLOWED_ORIGINS` and backend `CSRF_TRUSTED_ORIGINS`, and `FRONTEND_URL` matches the public frontend URL.
 - Do not deploy secrets in `NEXT_PUBLIC_*` variables.
 
 ### Validation before deploy

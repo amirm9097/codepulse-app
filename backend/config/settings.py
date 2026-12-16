@@ -105,7 +105,7 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = "config.wsgi.application"
 
-# A host such as Render or Neon gives one DATABASE_URL. Use it when it is set,
+# A host such as Vercel or Neon gives one DATABASE_URL. Use it when it is set,
 # otherwise read the separate POSTGRES_* values (local development).
 if env("DATABASE_URL", default=""):
     DATABASES = {"default": env.db_url("DATABASE_URL")}
@@ -134,7 +134,9 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
-MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", default=str(BASE_DIR / "media")))
+# Vercel Functions have a read-only filesystem except for temporary files in /tmp.
+default_media_root = "/tmp/codepulse-media" if env.bool("VERCEL", default=False) else str(BASE_DIR / "media")
+MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", default=default_media_root))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Compressed static files come from Whitenoise, so the API can serve the admin

@@ -14,3 +14,4 @@ media/
 
 # Local deployment secrets (never commit)
 /deploy/vercel-render/secrets.env
+/deploy/vercel/secrets.env

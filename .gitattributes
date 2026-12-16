@@ -1,3 +1,2 @@
-# Keep Linux deployment files free of CRLF line endings.
+# Keep shell deployment files free of CRLF line endings.
 *.sh text eol=lf
-render.yaml text eol=lf
