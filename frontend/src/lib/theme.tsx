@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Theme } from "./types";
 
-const STORAGE_KEY = "codepulse_theme";
+export const THEME_STORAGE_KEY = "codepulse_theme";
 
 type ThemeContextValue = {
   theme: Theme;
@@ -32,7 +32,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("dark");
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
     const next: Theme = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
     setThemeState(next);
     applyTheme(next);
@@ -49,7 +49,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
-    localStorage.setItem(STORAGE_KEY, next);
+    localStorage.setItem(THEME_STORAGE_KEY, next);
     applyTheme(next);
   }, []);
 

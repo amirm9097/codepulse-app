@@ -62,7 +62,7 @@ Backend (`backend/requirements.txt`):
 
 Frontend (`frontend/package.json`):
 
-- Runtime: Next.js 16, React 19, TypeScript 5.7, Tailwind CSS 4, Recharts, Lucide React, Framer Motion, Fontsource Inter and Vazirmatn
+- Runtime: Next.js 16, React 19, TypeScript 5.7, Tailwind CSS 4, Lucide React, local SVG charts, Fontsource Inter and Vazirmatn
 - Development/test: ESLint 9 with `eslint-config-next`, Vitest 3, Testing Library, jsdom
 
 ## Features

@@ -11,11 +11,12 @@ Formula (documented, no hidden weights):
 Official Codeforces rating is never used as points and never changed here.
 The CODEPULSE competitive rating is shown as a separate column.
 """
-from collections import defaultdict
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Q
+from django.db.models import Case, Count, Exists, ExpressionWrapper, F, IntegerField
+from django.db.models import OuterRef, Q, Subquery, Sum, Value, When
+from django.db.models.functions import Coalesce, Least
 from django.utils import timezone
 
 from apps.daily.models import DailyStage
@@ -43,89 +44,20 @@ def _start(kind):
     return timezone.now() - timedelta(days=days) if days else None
 
 
-def _filtered_lookup(queryset, field, start):
-    if start is not None:
-        queryset = queryset.filter(**{f"{field}__gte": start})
-    return queryset
-
-
-def _solved_counts(start):
-    rows = _filtered_lookup(
-        Problem.objects.filter(status=Problem.Status.SOLVED), "solved_at", start
-    ).values("user_id").annotate(count=Count("id"))
-    return {row["user_id"]: row["count"] for row in rows}
-
-
-def _trophy_points(start):
-    rows = _filtered_lookup(Trophy.objects.all(), "awarded_at", start).values("user_id", "kind")
-    totals = defaultdict(int)
-    for row in rows:
-        totals[row["user_id"]] += Trophy.POINTS.get(row["kind"], 0)
-    return totals
-
-
-def _battle_counts(start):
-    wins = defaultdict(int)
-    draws = defaultdict(int)
-    finished = Battle.objects.filter(status=Battle.Status.FINISHED)
-    if start is not None:
-        finished = finished.filter(finished_at__gte=start)
-    for row in finished.filter(winner__isnull=False).values("winner_id").annotate(count=Count("id")):
-        wins[row["winner_id"]] = row["count"]
-    for row in finished.filter(winner__isnull=True).values("player1_id").annotate(count=Count("id")):
-        draws[row["player1_id"]] = row["count"]
-    return wins, draws
-
-
-def _daily_counts(start):
-    query = DailyStage.objects.filter(status=DailyStage.Status.COMPLETED)
-    if start is not None:
-        query = query.filter(date__gte=start.date())
-    rows = query.values("user_id").annotate(count=Count("id"))
-    return {row["user_id"]: min(row["count"], 60) for row in rows}
-
-
-def _learning_counts(start):
-    query = LearningProgress.objects.filter(checkpoint_passed=True)
-    if start is not None:
-        query = query.filter(checkpoint_passed_at__gte=start)
-    rows = query.values("user_id").annotate(count=Count("id"))
-    return {row["user_id"]: row["count"] for row in rows}
-
-
-def _tournament_wins(start):
-    query = TournamentMatch.objects.filter(
-        status=TournamentMatch.Status.FINISHED, winner__isnull=False
+def _count_subquery(model, user_field, **filters):
+    """SQL subquery that counts rows for the outer user."""
+    rows = (
+        model.objects.filter(**filters, **{user_field: OuterRef("pk")})
+        .values(user_field)
+        .annotate(total=Count("id"))
+        .values("total")[:1]
     )
-    if start is not None:
-        query = query.filter(finished_at__gte=start)
-    rows = query.values("winner_id").annotate(count=Count("id"))
-    return {row["winner_id"]: row["count"] for row in rows}
+    return Coalesce(Subquery(rows, output_field=IntegerField()), Value(0))
 
 
-def _verified_user_ids():
-    from apps.integrations.models import PlatformAccount
-
-    ids = set()
-    for account in PlatformAccount.objects.filter(
-        platform=PlatformAccount.Platform.CODEFORCES
-    ).only("user_id", "metadata"):
-        if account.is_verified:
-            ids.add(account.user_id)
-    return ids
-
-
-def achievement_points(rows, user_id):
-    solved = rows["solved"].get(user_id, 0)
-    return (
-        min(solved, 500) * 10
-        + rows["trophies"].get(user_id, 0)
-        + rows["battle_wins"].get(user_id, 0) * 25
-        + rows["battle_draws"].get(user_id, 0) * 10
-        + rows["daily"].get(user_id, 0) * 5
-        + rows["learning"].get(user_id, 0) * 20
-        + rows["tournament_wins"].get(user_id, 0) * 15
-    )
+def _profile_subquery(field, default):
+    rows = CompetitiveProfile.objects.filter(user_id=OuterRef("pk")).values(field)[:1]
+    return Coalesce(Subquery(rows, output_field=IntegerField()), Value(default))
 
 
 def _avatar(profile, request=None):
@@ -144,82 +76,137 @@ def leaderboard(viewer, kind="global", limit=50, request=None):
     period = "global" if kind in ("verified", "friends") else kind
     start = _start(period)
 
-    rows = {
-        "solved": _solved_counts(start),
-        "trophies": _trophy_points(start),
-        "daily": _daily_counts(start),
-        "learning": _learning_counts(start),
-        "tournament_wins": _tournament_wins(start),
+    solved_filter = {"status": Problem.Status.SOLVED}
+    trophy_filter = {}
+    finished_battles = {"status": Battle.Status.FINISHED}
+    daily_filter = {"status": DailyStage.Status.COMPLETED}
+    learning_filter = {"checkpoint_passed": True}
+    tournament_filter = {
+        "status": TournamentMatch.Status.FINISHED,
+        "winner__isnull": False,
     }
-    rows["battle_wins"], rows["battle_draws"] = _battle_counts(start)
+    if start is not None:
+        solved_filter["solved_at__gte"] = start
+        trophy_filter["awarded_at__gte"] = start
+        finished_battles["finished_at__gte"] = start
+        daily_filter["date__gte"] = start.date()
+        learning_filter["checkpoint_passed_at__gte"] = start
+        tournament_filter["finished_at__gte"] = start
 
-    verified_ids = _verified_user_ids()
-    User = get_user_model()
-    users = list(
-        User.objects.filter(is_active=True)
+    trophy_points_rows = (
+        Trophy.objects.filter(**trophy_filter, user_id=OuterRef("pk"))
+        .values("user_id")
+        .annotate(
+            total=Sum(
+                Case(
+                    When(kind=Trophy.Kind.DIAMOND, then=Value(Trophy.POINTS[Trophy.Kind.DIAMOND])),
+                    When(kind=Trophy.Kind.SILVER, then=Value(Trophy.POINTS[Trophy.Kind.SILVER])),
+                    When(kind=Trophy.Kind.BRONZE, then=Value(Trophy.POINTS[Trophy.Kind.BRONZE])),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                )
+            )
+        )
+        .values("total")[:1]
+    )
+    trophy_points = Coalesce(Subquery(trophy_points_rows, output_field=IntegerField()), Value(0))
+
+    from apps.integrations.models import PlatformAccount
+
+    verified_exists = Exists(
+        PlatformAccount.objects.filter(
+            user_id=OuterRef("pk"),
+            platform=PlatformAccount.Platform.CODEFORCES,
+            metadata__has_key="verified_at",
+        )
+    )
+    has_competitive = Exists(CompetitiveProfile.objects.filter(user_id=OuterRef("pk")))
+
+    queryset = (
+        get_user_model()
+        .objects.filter(is_active=True)
         .select_related("profile")
-        .prefetch_related("trophies")
+        # A missing profile is allowed; only an explicit "hide stats" is skipped.
+        .filter(Q(profile__isnull=True) | Q(profile__privacy_show_stats=True))
+        .annotate(
+            solved_count=_count_subquery(Problem, "user_id", **solved_filter),
+            trophy_points=trophy_points,
+            trophy_count=_count_subquery(Trophy, "user_id"),
+            battle_wins=_count_subquery(
+                Battle, "winner_id", **finished_battles, winner__isnull=False
+            ),
+            battle_draws=_count_subquery(
+                Battle, "player1_id", **finished_battles, winner__isnull=True
+            ),
+            daily_raw=_count_subquery(DailyStage, "user_id", **daily_filter),
+            learning_checkpoints=_count_subquery(
+                LearningProgress, "user_id", **learning_filter
+            ),
+            tournament_wins=_count_subquery(
+                TournamentMatch, "winner_id", **tournament_filter
+            ),
+            competitive_rating=_profile_subquery("rating", 1200),
+            peak_rating=_profile_subquery("peak_rating", 1200),
+            battles_lost=_profile_subquery("losses", 0),
+            has_competitive=has_competitive,
+            verified=verified_exists,
+        )
+        .annotate(daily_completed=Least(F("daily_raw"), Value(60)))
+        .annotate(
+            achievement_points=ExpressionWrapper(
+                Least(F("solved_count"), Value(500)) * Value(10)
+                + F("trophy_points")
+                + F("battle_wins") * Value(25)
+                + F("battle_draws") * Value(10)
+                + F("daily_completed") * Value(5)
+                + F("learning_checkpoints") * Value(20)
+                + F("tournament_wins") * Value(15),
+                output_field=IntegerField(),
+            )
+        )
+        .filter(
+            Q(achievement_points__gt=0) | Q(solved_count__gt=0) | Q(has_competitive=True)
+        )
     )
     if kind == "verified":
-        users = [user for user in users if user.pk in verified_ids]
+        queryset = queryset.filter(verified=True)
     if kind == "friends":
         from apps.friends.services import friend_ids as friend_id_set
 
-        ids = friend_id_set(viewer)
-        users = [user for user in users if user.pk in ids]
+        queryset = queryset.filter(pk__in=friend_id_set(viewer))
 
-    competitive = {
-        row["user_id"]: row
-        for row in CompetitiveProfile.objects.filter(
-            user_id__in=[user.pk for user in users]
-        ).values("user_id", "rating", "wins", "losses", "draws", "peak_rating")
-    }
-
+    total_players = queryset.count()
+    rows = list(
+        queryset.order_by("-achievement_points", "-competitive_rating", "id")[:limit]
+    )
     result = []
-    for user in users:
+    for index, user in enumerate(rows, start=1):
         profile = getattr(user, "profile", None)
-        if profile is not None and not profile.privacy_show_stats:
-            continue
-        points = achievement_points(rows, user.pk)
-        solved = rows["solved"].get(user.pk, 0)
-        if points == 0 and solved == 0 and user.pk not in competitive:
-            continue
-        trophy_count = len(list(user.trophies.all()))
         result.append({
+            "rank": index,
             "user_id": user.pk,
             "display_name": (profile.display_name if profile and profile.display_name else user.username),
             "avatar_url": _avatar(profile, request),
-            "achievement_points": points,
-            "competitive_rating": competitive.get(user.pk, {}).get("rating", 1200),
-            "peak_rating": competitive.get(user.pk, {}).get("peak_rating", 1200),
-            "solved": solved,
-            "trophies": trophy_count,
-            "battles_won": rows["battle_wins"].get(user.pk, 0),
-            "battles_lost": competitive.get(user.pk, {}).get("losses", 0),
-            "daily_completed": rows["daily"].get(user.pk, 0),
-            "learning_checkpoints": rows["learning"].get(user.pk, 0),
-            "tournament_wins": rows["tournament_wins"].get(user.pk, 0),
-            "verified": user.pk in verified_ids,
+            "achievement_points": user.achievement_points,
+            "competitive_rating": user.competitive_rating,
+            "peak_rating": user.peak_rating,
+            "solved": user.solved_count,
+            "trophies": user.trophy_count,
+            "battles_won": user.battle_wins,
+            "battles_lost": user.battles_lost,
+            "daily_completed": user.daily_completed,
+            "learning_checkpoints": user.learning_checkpoints,
+            "tournament_wins": user.tournament_wins,
+            "verified": user.verified,
             "is_me": user.pk == viewer.pk,
         })
-    result.sort(key=lambda row: (-row["achievement_points"], -row["competitive_rating"], row["user_id"]))
-    seen = set()
-    unique = []
-    for row in result:
-        if row["user_id"] in seen:
-            continue
-        seen.add(row["user_id"])
-        unique.append(row)
-    result = unique
-    for index, row in enumerate(result[:limit], start=1):
-        row["rank"] = index
     return {
         "kind": kind,
         "period": period,
         "formula": FORMULA,
         "generated_at": timezone.now().isoformat(),
-        "rows": result[:limit],
-        "total_players": len(result),
+        "rows": result,
+        "total_players": total_players,
     }
 
 

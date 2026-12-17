@@ -11,7 +11,7 @@ import {
   Trash2,
   Trophy,
 } from "lucide-react";
-import { RatingChart } from "@/components/charts";
+import { RatingChart } from "@/components/lazyCharts";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Drawer } from "@/components/ui/Drawer";

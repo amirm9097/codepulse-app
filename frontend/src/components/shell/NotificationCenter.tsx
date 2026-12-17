@@ -19,10 +19,12 @@ export function NotificationCenter() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api<{ count: number; results: Notification[] }>("/notifications/?page_size=12");
+      // Load the list and the unread counter together, not one after the other.
+      const [data, counter] = await Promise.all([
+        api<{ count: number; results: Notification[] }>("/notifications/?page_size=12"),
+        api<{ count: number }>("/notifications/unread_count/"),
+      ]);
       setItems(data.results);
-      setUnread(data.results.filter((item) => !item.is_read).length);
-      const counter = await api<{ count: number }>("/notifications/unread_count/");
       setUnread(counter.count);
     } catch {
       // Keep the bell usable even when notifications fail to load.
@@ -33,8 +35,15 @@ export function NotificationCenter() {
 
   useEffect(() => {
     void load();
-    const timer = window.setInterval(() => { void load(); }, 60_000);
-    return () => window.clearInterval(timer);
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const timer = window.setInterval(refreshIfVisible, 60_000);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -65,7 +74,7 @@ export function NotificationCenter() {
     <div className="relative" ref={ref}>
       <button
         className="icon-btn relative"
-        onClick={() => { setOpen((value) => !value); if (!open) void load(); }}
+        onClick={() => { setOpen((value) => !value); if (!open && items.length === 0) void load(); }}
         aria-label={t("notifications.title")}
         aria-expanded={open}
       >

@@ -60,6 +60,16 @@ def notify(user, title, message="", kind=Notification.Kind.SYSTEM, url="", respe
         field = CATEGORY_FIELD.get(kind)
         if field and not getattr(prefs, field, True):
             return None
+        # Also honor the older switches stored on the profile so turning one
+        # off in the profile settings always stops that notification kind.
+        profile = getattr(user, "profile", None)
+        legacy_switch = {
+            Notification.Kind.REVIEW: "notify_reviews",
+            Notification.Kind.GOAL: "notify_goals",
+            Notification.Kind.CONTEST: "notify_contests",
+        }.get(kind)
+        if profile is not None and legacy_switch and not getattr(profile, legacy_switch, True):
+            return None
         if kind not in ALWAYS_DELIVER and _in_quiet_hours(prefs):
             return None
         recent = Notification.objects.filter(

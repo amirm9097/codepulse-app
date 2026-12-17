@@ -70,6 +70,22 @@ class SyncRecord(models.Model):
         ordering = ["-created_at"]
 
 
+class RemoteCatalog(models.Model):
+    """Shared cache of large Codeforces catalogs.
+
+    Serverless instances start cold often. Keeping the trimmed catalog in the
+    database stops every cold start from downloading the full problemset or
+    contest list again.
+    """
+
+    name = models.CharField(max_length=64, primary_key=True)
+    payload = models.JSONField(default=list, blank=True)
+    fetched_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name
+
+
 class VerificationChallenge(models.Model):
     """A short-lived proof that the user controls a Codeforces handle.
 

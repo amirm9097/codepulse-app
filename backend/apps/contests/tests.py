@@ -80,7 +80,7 @@ class ContestAPITests(TestCase):
         self.assertFalse(response.data["supported"])
         self.assertEqual(response.data["contests"], [])
 
-    @patch("apps.contests.views.fetch_upcoming_contests")
+    @patch("apps.contests.upcoming.fetch_upcoming_contests")
     def test_discover_returns_real_codeforces_contests(self, fetch):
         fetch.return_value = [{
             "name": "Codeforces Round X", "platform": "codeforces", "external_id": "999",
@@ -114,7 +114,7 @@ class ContestAPITests(TestCase):
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(contest.problems.count(), 0)
 
-    @patch("apps.contests.views.fetch_upcoming_contests")
+    @patch("apps.contests.upcoming.fetch_upcoming_contests")
     def test_discover_reports_upstream_failure_honestly(self, fetch):
         fetch.side_effect = CodeforcesError("Could not reach the Codeforces API.")
         response = self.client.get("/api/contests/discover/")

@@ -54,12 +54,12 @@ def _account_conflict(user, handle):
         metadata__has_key="verified_at",
     ).exclude(user=user)
     if others.exists():
-        return "This Codeforces handle is already verified by another CODEPULSE account."
+        return "This Codeforces handle is already linked to another CODEPULSE account."
     verified = VerificationChallenge.objects.filter(
         handle__iexact=handle, state=VerificationChallenge.State.VERIFIED
     ).exclude(user=user)
     if verified.exists():
-        return "This Codeforces handle is already verified by another CODEPULSE account."
+        return "This Codeforces handle is already linked to another CODEPULSE account."
     return ""
 
 
@@ -168,32 +168,34 @@ def verify_challenge(user, challenge_id):
                 "attempts_left": max(0, MAX_ATTEMPTS - locked.attempts),
             }
 
-        # The exact handle and the matching code prove ownership.
+        # The exact handle and the matching code prove ownership. Keep the
+        # get_or_create and save together so a database uniqueness conflict on
+        # the verified handle becomes a clear error and rolls back cleanly.
         try:
             account, _ = PlatformAccount.objects.select_for_update().get_or_create(
                 user=user,
                 platform=PlatformAccount.Platform.CODEFORCES,
                 defaults={"handle": locked.handle},
             )
+            account.handle = locked.handle
+            account.status = PlatformAccount.Status.CONNECTED
+            account.auto_sync = True
+            account.last_error = ""
+            account.metadata = {
+                **(account.metadata or {}),
+                "verified_at": timezone.now().isoformat(),
+                "verified_handle": locked.handle,
+                "codeforces_first_name": first_name,
+                "rating": info.get("rating"),
+                "max_rating": info.get("maxRating"),
+                "rank": info.get("rank"),
+                "max_rank": info.get("maxRank"),
+            }
+            account.save()
         except IntegrityError as exc:
             raise VerificationError(
                 "This Codeforces handle is already linked to another CODEPULSE account."
             ) from exc
-        account.handle = locked.handle
-        account.status = PlatformAccount.Status.CONNECTED
-        account.auto_sync = True
-        account.last_error = ""
-        account.metadata = {
-            **(account.metadata or {}),
-            "verified_at": timezone.now().isoformat(),
-            "verified_handle": locked.handle,
-            "codeforces_first_name": first_name,
-            "rating": info.get("rating"),
-            "max_rating": info.get("maxRating"),
-            "rank": info.get("rank"),
-            "max_rank": info.get("maxRank"),
-        }
-        account.save()
 
         locked.state = VerificationChallenge.State.VERIFIED
         locked.verified_at = timezone.now()

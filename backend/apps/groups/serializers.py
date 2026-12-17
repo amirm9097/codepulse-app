@@ -13,6 +13,9 @@ class GroupSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "code", "created_at")
 
     def get_member_count(self, obj):
+        count = getattr(obj, "member_total", None)
+        if count is not None:
+            return count
         return obj.members.count()
 
     def get_is_owner(self, obj):

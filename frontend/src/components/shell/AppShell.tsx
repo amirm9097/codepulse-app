@@ -1,13 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { useTheme } from "@/lib/theme";
+import { THEME_STORAGE_KEY, useTheme } from "@/lib/theme";
 import { runAutoSync } from "@/lib/autoSync";
 import { DesktopSidebar, MobileSidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
-import { CommandPalette } from "./CommandPalette";
+// The command palette is only needed when the user opens it with Ctrl/Cmd+K.
+const CommandPalette = dynamic(
+  () => import("./CommandPalette").then((module) => module.CommandPalette),
+  { ssr: false },
+);
 
 const COLLAPSE_KEY = "codepulse_sidebar_collapsed";
 
@@ -28,7 +33,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!user || synced.current) return;
     synced.current = true;
     setLanguage(user.profile.preferred_language);
-    setTheme(user.profile.theme);
+    // A theme chosen on this device wins over the account default.
+    if (!localStorage.getItem(THEME_STORAGE_KEY)) setTheme(user.profile.theme);
     void runAutoSync();
   }, [user, setLanguage, setTheme]);
 
@@ -58,7 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Topbar onOpenMenu={() => setMobileOpen(true)} onOpenPalette={() => setPaletteOpen(true)} />
         <main>{children}</main>
       </div>
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      {paletteOpen && <CommandPalette open onClose={() => setPaletteOpen(false)} />}
     </div>
   );
 }

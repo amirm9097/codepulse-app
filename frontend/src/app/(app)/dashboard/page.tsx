@@ -16,7 +16,7 @@ import {
   Target,
   TrendingUp,
 } from "lucide-react";
-import { ActivityChart, Heatmap, RatingChart, RatingDistribution, TopicBars } from "@/components/charts";
+import { ActivityChart, Heatmap, RatingChart, RatingDistribution, TopicBars } from "@/components/lazyCharts";
 import { DailyPlanCard } from "@/components/dashboard/DailyPlanCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageSkeleton } from "@/components/ui/Skeleton";

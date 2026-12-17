@@ -154,7 +154,7 @@ export function MobileSidebar({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <div className="fixed inset-0 z-[60] lg:hidden">
       <div className="overlay" onClick={onClose} />
-      <aside className="mobile-nav absolute inset-y-0 start-0 w-[270px] shadow-2xl">
+      <aside className="mobile-nav absolute inset-y-0 start-0 z-50 w-[270px] shadow-2xl">
         <button className="icon-btn absolute end-3 top-4 z-10" onClick={onClose} aria-label={t("nav.closeMenu")}>
           <X size={16} />
         </button>

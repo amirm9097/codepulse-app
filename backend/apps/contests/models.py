@@ -86,7 +86,11 @@ class RatingHistory(models.Model):
 
     class Meta:
         ordering = ["recorded_at"]
-        indexes = [models.Index(fields=["user", "platform", "recorded_at"])]
+        indexes = [
+            models.Index(fields=["user", "platform", "recorded_at"]),
+            # Rating charts and headline lookups query one user's history in time order.
+            models.Index(fields=["user", "recorded_at"], name="contest_user_recorded_idx"),
+        ]
         constraints = [models.UniqueConstraint(
             fields=["user", "platform", "recorded_at"],
             name="unique_rating_point_per_time",

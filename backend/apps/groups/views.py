@@ -6,7 +6,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from apps.accounts.models import Profile
-from apps.core.services.analytics import user_headline_stats
+from apps.core.services.analytics import team_headline_stats
 
 from .models import MAX_GROUP_SIZE, Group, GroupMember
 from .serializers import GroupSerializer
@@ -75,12 +75,12 @@ class GroupViewSet(viewsets.ModelViewSet):
             profile.user_id: profile
             for profile in Profile.objects.filter(user_id__in=[member.user_id for member in members])
         }
+        active = [member for member in members if member.user.is_active]
+        stats_by_user = team_headline_stats([member.user_id for member in active])
         rows = []
-        for member in members:
+        for member in active:
             user = member.user
-            if not user.is_active:
-                continue
-            stats = user_headline_stats(user)
+            stats = stats_by_user[user.pk]
             profile = profiles.get(user.pk)
             solved = stats["profile_solved"] if stats["profile_solved"] is not None else stats["solved"]
             rows.append({

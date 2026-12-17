@@ -168,8 +168,11 @@ class IntegrationAPITests(TestCase):
         self.assertEqual(response.data["synced"], 0)
         self.assertEqual(SyncRecord.objects.count(), 0)
 
+    @patch("apps.integrations.services.fetch_profile_solved_total", return_value=None)
+    @patch("apps.integrations.services.fetch_user_ratings", return_value=[])
+    @patch("apps.integrations.services.fetch_user_status", return_value=[])
     @patch("apps.integrations.services.fetch_user_info")
-    def test_sync_failure_is_recorded_and_not_faked(self, info):
+    def test_sync_failure_is_recorded_and_not_faked(self, info, status, ratings, profile):
         info.side_effect = CodeforcesError("Codeforces handle was not found.")
         response = self.client.post(f"/api/integrations/{self.account.id}/sync/")
         self.assertEqual(response.status_code, 502)

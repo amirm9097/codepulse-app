@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Activity, BarChart3, Clock, Flame, Target, TrendingUp } from "lucide-react";
-import { ActivityChart, DifficultyPie, Heatmap, MonthlyChart, RatingChart, TopicBars } from "@/components/charts";
+import { ActivityChart, DifficultyPie, Heatmap, MonthlyChart, RatingChart, TopicBars } from "@/components/lazyCharts";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useApiResource } from "@/lib/useApi";

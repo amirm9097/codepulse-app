@@ -15,7 +15,7 @@ from apps.goals.models import Goal
 from apps.goals.services import goal_value, solved_total_for
 from apps.integrations.models import PlatformAccount
 from apps.problems.models import Problem, ProblemAttempt
-from apps.reviews.models import Review
+from apps.reviews.models import Review, ReviewEvent
 
 DIFFICULTIES = ["easy", "medium", "hard", "unknown"]
 
@@ -56,23 +56,37 @@ def profile_solved_total(user):
     return value if isinstance(value, int) else None
 
 
-def user_headline_stats(user):
+def _solved_times(user):
+    """Timestamps of solved problems, loaded once for all activity views."""
+    return list(
+        Problem.objects.filter(
+            user=user, status=Problem.Status.SOLVED, solved_at__isnull=False
+        ).values_list("solved_at", flat=True)
+    )
+
+
+def _local_dates(times):
+    return [timezone.localtime(value).date() for value in times]
+
+
+def user_headline_stats(user, solved_times=None):
     problems = Problem.objects.filter(user=user)
     solved = problems.filter(status=Problem.Status.SOLVED)
     week_ago = timezone.now() - timedelta(days=7)
     ratings = RatingHistory.objects.filter(user=user).order_by("recorded_at")
     latest = ratings.last()
     best = ratings.order_by("-rating").first()
-    solved_dates = [p.solved_at for p in solved.exclude(solved_at=None).only("solved_at")]
+    if solved_times is None:
+        solved_times = _solved_times(user)
     return {
         "solved": solved.count(),
         "profile_solved": profile_solved_total(user),
         "tracked": problems.count(),
-        "solved_this_week": solved.filter(solved_at__gte=week_ago).count(),
+        "solved_this_week": sum(1 for value in solved_times if value >= week_ago),
         "current_rating": latest.rating if latest else None,
         "rating_platform": latest.platform if latest else None,
         "max_rating": best.rating if best else None,
-        "streak": current_streak([timezone.localtime(d).date() for d in solved_dates]),
+        "streak": current_streak(_local_dates(solved_times)),
     }
 
 
@@ -134,13 +148,12 @@ def topic_stats(user):
     return sorted(rows, key=lambda row: (-row["total"], row["topic"].lower()))
 
 
-def weekly_activity(user, days=7):
+def weekly_activity(user, days=7, solved_times=None):
     today = timezone.localdate()
     start = today - timedelta(days=days - 1)
-    counts = Counter()
-    solved = Problem.objects.filter(user=user, status=Problem.Status.SOLVED, solved_at__date__gte=start)
-    for solved_at in solved.values_list("solved_at", flat=True):
-        counts[timezone.localtime(solved_at).date()] += 1
+    if solved_times is None:
+        solved_times = _solved_times(user)
+    counts = Counter(_local_dates(solved_times))
     return [
         {
             "date": (start + timedelta(days=index)).isoformat(),
@@ -150,7 +163,7 @@ def weekly_activity(user, days=7):
     ]
 
 
-def monthly_progress(user, months=6):
+def monthly_progress(user, months=6, solved_times=None):
     today = timezone.localdate()
     points = []
     year, month = today.year, today.month
@@ -161,10 +174,10 @@ def monthly_progress(user, months=6):
             month = 12
             year -= 1
     points.reverse()
+    if solved_times is None:
+        solved_times = _solved_times(user)
     counts = Counter()
-    solved = Problem.objects.filter(user=user, status=Problem.Status.SOLVED, solved_at__isnull=False)
-    for solved_at in solved.values_list("solved_at", flat=True):
-        local = timezone.localtime(solved_at)
+    for local in _local_dates(solved_times):
         counts[(local.year, local.month)] += 1
     return [
         {"month": f"{year:04d}-{month:02d}", "count": counts.get((year, month), 0)}
@@ -172,22 +185,67 @@ def monthly_progress(user, months=6):
     ]
 
 
-def heatmap(user, days=365):
+def heatmap(user, days=365, solved_times=None):
     today = timezone.localdate()
     start = today - timedelta(days=days - 1)
-    counts = Counter()
-    solved = Problem.objects.filter(user=user, status=Problem.Status.SOLVED, solved_at__date__gte=start)
-    for solved_at in solved.values_list("solved_at", flat=True):
-        counts[timezone.localtime(solved_at).date()] += 1
+    if solved_times is None:
+        solved_times = _solved_times(user)
+    counts = Counter(_local_dates(solved_times))
     return [
         {"date": (start + timedelta(days=index)).isoformat(), "count": counts.get(start + timedelta(days=index), 0)}
         for index in range(days)
     ]
 
 
+def team_headline_stats(user_ids):
+    """Headline stats for many users in a fixed number of queries."""
+    ids = list(dict.fromkeys(user_ids))
+    if not ids:
+        return {}
+    solved_counts = {
+        row["user_id"]: row["count"]
+        for row in Problem.objects.filter(user_id__in=ids, status=Problem.Status.SOLVED)
+        .values("user_id")
+        .annotate(count=Count("id"))
+    }
+    times = defaultdict(list)
+    for user_id, solved_at in Problem.objects.filter(
+        user_id__in=ids, status=Problem.Status.SOLVED, solved_at__isnull=False
+    ).values_list("user_id", "solved_at"):
+        times[user_id].append(solved_at)
+    profile_solved = {}
+    for account in PlatformAccount.objects.filter(
+        user_id__in=ids,
+        platform=PlatformAccount.Platform.CODEFORCES,
+        status=PlatformAccount.Status.CONNECTED,
+    ).only("user_id", "metadata"):
+        value = (account.metadata or {}).get("profile_solved_total")
+        profile_solved[account.user_id] = value if isinstance(value, int) else None
+    latest_rating = {}
+    max_rating = {}
+    for row in RatingHistory.objects.filter(user_id__in=ids).order_by("recorded_at").values(
+        "user_id", "rating"
+    ):
+        latest_rating[row["user_id"]] = row["rating"]
+        current_max = max_rating.get(row["user_id"])
+        max_rating[row["user_id"]] = row["rating"] if current_max is None else max(current_max, row["rating"])
+    week_ago = timezone.now() - timedelta(days=7)
+    result = {}
+    for user_id in ids:
+        user_times = times.get(user_id, [])
+        result[user_id] = {
+            "solved": solved_counts.get(user_id, 0),
+            "profile_solved": profile_solved.get(user_id),
+            "solved_this_week": sum(1 for value in user_times if value >= week_ago),
+            "streak": current_streak(_local_dates(user_times)),
+            "current_rating": latest_rating.get(user_id),
+            "max_rating": max_rating.get(user_id),
+        }
+    return result
+
+
 def recent_activity(user, limit=12):
     events = []
-    problems = {p.id: p.title for p in Problem.objects.filter(user=user).only("id", "title")}
     for problem in Problem.objects.filter(user=user, solved_at__isnull=False).order_by("-solved_at")[:limit]:
         events.append({
             "type": "solved",
@@ -223,13 +281,18 @@ def recent_activity(user, limit=12):
         })
     events.sort(key=lambda item: item["at"], reverse=True)
     return [
-        {**item, "at": item["at"].isoformat(), "problem_title": problems.get(item.get("problem_id"))}
+        {
+            **item,
+            "at": item["at"].isoformat(),
+            # Only problem events have a related problem title; a goal is not a problem.
+            "problem_title": None if item["type"] == "goal" else item["title"],
+        }
         for item in events[:limit]
     ]
 
 
-def recommendations(user, limit=4):
-    weak = [row for row in topic_stats(user) if row["unsolved"] > 0]
+def recommendations(user, limit=4, topics=None):
+    weak = [row for row in (topics if topics is not None else topic_stats(user)) if row["unsolved"] > 0]
     weak.sort(key=lambda row: (row["rate"], -row["unsolved"]))
     picked = []
     seen = set()
@@ -273,11 +336,21 @@ def recommendations(user, limit=4):
 
 def overview(user):
     problems = Problem.objects.filter(user=user)
-    solved = problems.filter(status=Problem.Status.SOLVED)
     due_reviews = Review.objects.filter(user=user, due_at__lte=timezone.now()).count()
     active_goals = Goal.objects.filter(user=user, status=Goal.Status.ACTIVE).order_by("deadline", "-created_at")[:5]
-    solved_total = solved_total_for(user)
     now = timezone.now()
+    totals = problems.aggregate(
+        tracked=Count("id"),
+        solved=Count("id", filter=Q(status=Problem.Status.SOLVED)),
+        attempted=Count("id", filter=Q(status=Problem.Status.ATTEMPTED)),
+        unsolved=Count("id", filter=Q(status=Problem.Status.UNSOLVED)),
+        needs_review=Count("id", filter=Q(status=Problem.Status.NEEDS_REVIEW)),
+        bookmarked=Count("id", filter=Q(is_bookmarked=True)),
+        unrated=Count("id", filter=Q(status=Problem.Status.SOLVED, rating__isnull=True)),
+    )
+    profile_solved = profile_solved_total(user)
+    # Same rule as solved_total_for(): profile total first, then stored solved count.
+    solved_total = profile_solved if profile_solved is not None else totals["solved"]
     shared_upcoming = list(UpcomingContest.objects.filter(start_at__gte=now).order_by("start_at")[:5])
     upcoming_payload = [
         {
@@ -302,35 +375,37 @@ def overview(user):
             }
             for contest in Contest.objects.filter(user=user, start_at__gte=now).order_by("start_at")[:5]
         ]
-    ratings = RatingHistory.objects.filter(user=user).order_by("recorded_at")
-    latest = ratings.last()
-    best = ratings.order_by("-rating").first()
-    headline = user_headline_stats(user)
+    rating_history = rating_series(user)
+    latest_rating = rating_history[-1] if rating_history else None
+    max_rating = max((point["rating"] for point in rating_history), default=None)
+    solved_times = _solved_times(user)
+    week_ago = timezone.now() - timedelta(days=7)
+    topics = topic_stats(user)
     return {
         "generated_at": now.isoformat(),
         "stats": {
-            "tracked": problems.count(),
-            "solved": solved.count(),
-            "profile_solved": headline["profile_solved"],
-            "attempted": problems.filter(status=Problem.Status.ATTEMPTED).count(),
-            "unsolved": problems.filter(status=Problem.Status.UNSOLVED).count(),
-            "needs_review": problems.filter(status=Problem.Status.NEEDS_REVIEW).count(),
-            "bookmarked": problems.filter(is_bookmarked=True).count(),
-            "solved_this_week": headline["solved_this_week"],
-            "streak": headline["streak"],
-            "current_rating": headline["current_rating"],
-            "rating_platform": headline["rating_platform"],
-            "max_rating": headline["max_rating"],
+            "tracked": totals["tracked"],
+            "solved": totals["solved"],
+            "profile_solved": profile_solved,
+            "attempted": totals["attempted"],
+            "unsolved": totals["unsolved"],
+            "needs_review": totals["needs_review"],
+            "bookmarked": totals["bookmarked"],
+            "solved_this_week": sum(1 for value in solved_times if value >= week_ago),
+            "streak": current_streak(_local_dates(solved_times)),
+            "current_rating": latest_rating["rating"] if latest_rating else None,
+            "rating_platform": latest_rating["platform"] if latest_rating else None,
+            "max_rating": max_rating,
             "reviews_due": due_reviews,
             "active_goals": Goal.objects.filter(user=user, status=Goal.Status.ACTIVE).count(),
         },
-        "weekly_activity": weekly_activity(user),
-        "monthly_progress": monthly_progress(user),
-        "heatmap": heatmap(user),
-        "rating_history": rating_series(user),
+        "weekly_activity": weekly_activity(user, solved_times=solved_times),
+        "monthly_progress": monthly_progress(user, solved_times=solved_times),
+        "heatmap": heatmap(user, solved_times=solved_times),
+        "rating_history": rating_history,
         "solved_by_rating": solved_by_rating(user),
-        "unrated_solved": unrated_solved(user),
-        "topics": topic_stats(user)[:10],
+        "unrated_solved": totals["unrated"],
+        "topics": topics[:10],
         "recent_activity": recent_activity(user),
         "upcoming_contests": upcoming_payload,
         "active_goals": [
@@ -348,8 +423,8 @@ def overview(user):
             }
             for goal in active_goals
         ],
-        "recommendations": recommendations(user),
-        "has_data": problems.exists() or Contest.objects.filter(user=user).exists(),
+        "recommendations": recommendations(user, topics=topics),
+        "has_data": totals["tracked"] > 0 or Contest.objects.filter(user=user).exists(),
     }
 
 
@@ -357,28 +432,39 @@ def analytics(user):
     problems = Problem.objects.filter(user=user)
     solved = problems.filter(status=Problem.Status.SOLVED)
     attempts = ProblemAttempt.objects.filter(problem__user=user)
-    reviewed = solved.count() + problems.filter(status=Problem.Status.ATTEMPTED).count()
-    acceptance = round(solved.count() / reviewed * 100) if reviewed else None
+    totals = problems.aggregate(
+        tracked=Count("id"),
+        solved=Count("id", filter=Q(status=Problem.Status.SOLVED)),
+        attempted=Count("id", filter=Q(status=Problem.Status.ATTEMPTED)),
+        unsolved=Count("id", filter=Q(status=Problem.Status.UNSOLVED)),
+        needs_review=Count("id", filter=Q(status=Problem.Status.NEEDS_REVIEW)),
+        bookmarked=Count("id", filter=Q(is_bookmarked=True)),
+        unrated=Count("id", filter=Q(status=Problem.Status.SOLVED, rating__isnull=True)),
+    )
+    reviewed = totals["solved"] + totals["attempted"]
+    acceptance = round(totals["solved"] / reviewed * 100) if reviewed else None
 
-    durations = [
-        value for value in problems.exclude(solving_time_minutes=None)
-        .values_list("solving_time_minutes", flat=True)
-    ]
-    attempt_durations = [
-        value for value in attempts.exclude(duration_minutes=None).values_list("duration_minutes", flat=True)
-    ]
+    durations = list(
+        problems.exclude(solving_time_minutes=None).values_list("solving_time_minutes", flat=True)
+    )
+    attempt_durations = list(
+        attempts.exclude(duration_minutes=None).values_list("duration_minutes", flat=True)
+    )
     all_durations = durations + attempt_durations
 
+    difficulty_counts = defaultdict(dict)
+    for row in problems.values("difficulty", "status").annotate(count=Count("id")):
+        difficulty_counts[row["difficulty"]][row["status"]] = row["count"]
     difficulty_rows = []
     for difficulty in DIFFICULTIES:
-        rows = problems.filter(difficulty=difficulty)
-        total = rows.count()
-        solved_count = rows.filter(status=Problem.Status.SOLVED).count()
+        counts = difficulty_counts.get(difficulty, {})
+        total = sum(counts.values())
+        solved_count = counts.get(Problem.Status.SOLVED, 0)
         difficulty_rows.append({
             "difficulty": difficulty,
             "total": total,
             "solved": solved_count,
-            "attempted": rows.filter(status=Problem.Status.ATTEMPTED).count(),
+            "attempted": counts.get(Problem.Status.ATTEMPTED, 0),
             "rate": round(solved_count / total * 100) if total else 0,
         })
 
@@ -411,19 +497,21 @@ def analytics(user):
 
     contests = Contest.objects.filter(user=user)
     ratings = rating_series(user)
+    solved_times = _solved_times(user)
+    rating_changes = list(contests.exclude(rating_change=None).values_list("rating_change", flat=True))
     return {
         "generated_at": timezone.now().isoformat(),
         "totals": {
-            "tracked": problems.count(),
-            "solved": solved.count(),
+            "tracked": totals["tracked"],
+            "solved": totals["solved"],
             "profile_solved": profile_solved_total(user),
-            "attempted": problems.filter(status=Problem.Status.ATTEMPTED).count(),
-            "unsolved": problems.filter(status=Problem.Status.UNSOLVED).count(),
-            "needs_review": problems.filter(status=Problem.Status.NEEDS_REVIEW).count(),
-            "bookmarked": problems.filter(is_bookmarked=True).count(),
+            "attempted": totals["attempted"],
+            "unsolved": totals["unsolved"],
+            "needs_review": totals["needs_review"],
+            "bookmarked": totals["bookmarked"],
             "attempts": attempts.count(),
             "contests": contests.filter(status=Contest.Status.COMPLETED).count(),
-            "reviews_completed": sum(review.events.count() for review in Review.objects.filter(user=user).prefetch_related("events")),
+            "reviews_completed": ReviewEvent.objects.filter(review__user=user).count(),
         },
         "acceptance_rate": acceptance,
         "solving_time": {
@@ -431,21 +519,19 @@ def analytics(user):
             "median": round(median(all_durations)) if all_durations else None,
             "samples": len(all_durations),
         },
-        "weekly_activity": weekly_activity(user),
-        "monthly_progress": monthly_progress(user),
-        "heatmap": heatmap(user),
+        "weekly_activity": weekly_activity(user, solved_times=solved_times),
+        "monthly_progress": monthly_progress(user, solved_times=solved_times),
+        "heatmap": heatmap(user, solved_times=solved_times),
         "difficulty": difficulty_rows,
         "topics": topics,
         "rating_history": ratings,
         "solved_by_rating": solved_by_rating(user),
-        "unrated_solved": unrated_solved(user),
+        "unrated_solved": totals["unrated"],
         "rating": {
             "current": ratings[-1]["rating"] if ratings else None,
             "best": max((point["rating"] for point in ratings), default=None),
             "platform": ratings[-1]["platform"] if ratings else None,
         },
         "insights": insights,
-        "average_rating_change": round(mean(
-            [c.rating_change for c in contests.exclude(rating_change=None)]
-        )) if contests.exclude(rating_change=None).exists() else None,
+        "average_rating_change": round(mean(rating_changes)) if rating_changes else None,
     }

@@ -11,10 +11,11 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils import timezone
 
 USER_AGENT = "CODEPULSE/1.0 (competitive programming progress tracker)"
 BROWSER_USER_AGENT = (
@@ -169,17 +170,36 @@ def fetch_profile_solved_total(handle):
     return total
 
 
-def fetch_problem_catalog():
-    """Return {(contestId, index): problem} from the official problemset."""
+CATALOG_TTL_SECONDS = 6 * 3600
+
+
+def _catalog_cache_get(name):
+    """Return (payload, fresh) from the database, or (None, False)."""
     try:
-        # Optional enrichment: one short attempt only, never retry a large download.
-        result = _request("problemset.problems", cache_seconds=6 * 3600, timeout=15, attempts=1)
-    except CodeforcesError:
-        return {}
-    if not isinstance(result, dict):
-        return {}
+        from .models import RemoteCatalog
+
+        row = RemoteCatalog.objects.filter(pk=name).first()
+    except Exception:
+        return None, False
+    if not row:
+        return None, False
+    fresh = row.fetched_at >= timezone.now() - timedelta(seconds=CATALOG_TTL_SECONDS)
+    return row.payload, fresh
+
+
+def _catalog_cache_set(name, payload):
+    try:
+        from .models import RemoteCatalog
+
+        RemoteCatalog.objects.update_or_create(pk=name, defaults={"payload": payload})
+    except Exception:
+        # The catalog cache is an optimization only. Never fail a request for it.
+        return
+
+
+def _problem_catalog_from_payload(payload):
     catalog = {}
-    for problem in result.get("problems", []):
+    for problem in payload or []:
         if not isinstance(problem, dict):
             continue
         contest_id = problem.get("contestId")
@@ -190,20 +210,76 @@ def fetch_problem_catalog():
     return catalog
 
 
-def fetch_contest_catalog():
-    """Return {contestId: contest} for rated contest metadata."""
+def fetch_problem_catalog():
+    """Return {(contestId, index): problem} from the official problemset."""
+    stored, fresh = _catalog_cache_get("problemset")
+    if stored and fresh:
+        return _problem_catalog_from_payload(stored)
     try:
-        # Optional metadata: one short attempt only, never retry a large download.
-        result = _request("contest.list", {"gym": "false"}, cache_seconds=6 * 3600, timeout=15, attempts=1)
+        # Optional enrichment: one short attempt only, never retry a large download.
+        result = _request("problemset.problems", cache_seconds=CATALOG_TTL_SECONDS, timeout=15, attempts=1)
     except CodeforcesError:
-        return {}
-    if not isinstance(result, list):
-        return {}
+        return _problem_catalog_from_payload(stored) if stored else {}
+    if not isinstance(result, dict):
+        return _problem_catalog_from_payload(stored) if stored else {}
+    trimmed = []
+    catalog = {}
+    for problem in result.get("problems", []):
+        if not isinstance(problem, dict):
+            continue
+        contest_id = problem.get("contestId")
+        index = problem.get("index")
+        if contest_id is None or not index:
+            continue
+        item = {
+            "contestId": contest_id,
+            "index": index,
+            "name": problem.get("name") or "",
+            "rating": problem.get("rating"),
+            "tags": [tag for tag in problem.get("tags", []) if isinstance(tag, str)],
+        }
+        catalog[(contest_id, index)] = item
+        trimmed.append(item)
+    if trimmed:
+        _catalog_cache_set("problemset", trimmed)
+    return catalog
+
+
+def _contest_catalog_from_payload(payload):
     return {
         contest["id"]: contest
-        for contest in result
+        for contest in (payload or [])
         if isinstance(contest, dict) and isinstance(contest.get("id"), int)
     }
+
+
+def fetch_contest_catalog():
+    """Return {contestId: contest} for rated contest metadata."""
+    stored, fresh = _catalog_cache_get("contests")
+    if stored and fresh:
+        return _contest_catalog_from_payload(stored)
+    try:
+        # Optional metadata: one short attempt only, never retry a large download.
+        result = _request("contest.list", {"gym": "false"}, cache_seconds=CATALOG_TTL_SECONDS, timeout=15, attempts=1)
+    except CodeforcesError:
+        return _contest_catalog_from_payload(stored) if stored else {}
+    if not isinstance(result, list):
+        return _contest_catalog_from_payload(stored) if stored else {}
+    trimmed = []
+    for contest in result:
+        if not isinstance(contest, dict) or not isinstance(contest.get("id"), int):
+            continue
+        trimmed.append({
+            "id": contest["id"],
+            "name": contest.get("name", ""),
+            "type": contest.get("type", ""),
+            "phase": contest.get("phase", ""),
+            "startTimeSeconds": contest.get("startTimeSeconds"),
+            "durationSeconds": contest.get("durationSeconds"),
+        })
+    if trimmed:
+        _catalog_cache_set("contests", trimmed)
+    return _contest_catalog_from_payload(trimmed)
 
 
 def fetch_upcoming_contests():

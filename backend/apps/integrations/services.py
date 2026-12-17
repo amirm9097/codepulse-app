@@ -1,5 +1,6 @@
 import time
-from collections import Counter
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.db import transaction
@@ -94,24 +95,48 @@ def sync_account(account):
         def has_budget():
             return time.monotonic() - started < OPTIONAL_ENRICHMENT_BUDGET_SECONDS
 
-        info = fetch_user_info(account.handle)
-        profile_solved = fetch_profile_solved_total(account.handle) if has_budget() else None
+        # Run the independent Codeforces requests at the same time. The slowest
+        # request sets the sync time instead of the sum of every request.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            info_future = pool.submit(fetch_user_info, account.handle)
+            profile_future = pool.submit(fetch_profile_solved_total, account.handle)
+            status_future = pool.submit(fetch_user_status, account.handle)
+            ratings_future = pool.submit(fetch_user_ratings, account.handle)
+            info = info_future.result()
+            profile_solved = profile_future.result()
+            submissions = status_future.result()
+            ratings = ratings_future.result()
         if profile_solved is None:
             # A temporary profile-page failure must not erase the last known total.
             profile_solved = (account.metadata or {}).get("profile_solved_total")
-        submissions = fetch_user_status(account.handle)
-        ratings = fetch_user_ratings(account.handle)
         # The official catalog is the source of truth for rating and tags.
-        # If it is temporarily unavailable, keep the values from submissions.
+        # It is stored in the database, so this is cheap after the first fetch.
         catalog = fetch_problem_catalog() if has_budget() else {}
         mapped = map_submissions(submissions, catalog)
         contest_solved = Counter(item["contest_id"] for item in mapped)
+        contest_mapped = defaultdict(list)
+        for item in mapped:
+            contest_mapped[item["contest_id"]].append(item)
+        # Fetch metadata before opening the write transaction so no database
+        # locks are held during the network call.
+        contest_catalog = fetch_contest_catalog() if ratings and has_budget() else {}
 
         with transaction.atomic():
-            created = 0
-            updated = 0
+            existing = {
+                problem.external_id: problem
+                for problem in Problem.objects.filter(
+                    user=account.user, platform="codeforces"
+                ).exclude(external_id="")
+            }
+            now = timezone.now()
+            to_create = []
+            to_update = []
+            problem_fields = (
+                "title", "url", "difficulty", "rating", "topics",
+                "status", "solved_at", "source", "updated_at",
+            )
             for item in mapped:
-                defaults = {
+                values = {
                     "title": item["title"],
                     "url": item["url"],
                     "difficulty": item["difficulty"],
@@ -121,16 +146,26 @@ def sync_account(account):
                     "solved_at": item["solved_at"],
                     "source": Problem.Source.SYNC,
                 }
-                _, was_created = Problem.objects.update_or_create(
-                    user=account.user,
-                    platform="codeforces",
-                    external_id=item["external_id"],
-                    defaults=defaults,
-                )
-                created += 1 if was_created else 0
-                updated += 0 if was_created else 1
+                problem = existing.get(item["external_id"])
+                if problem is not None:
+                    for field, value in values.items():
+                        setattr(problem, field, value)
+                    problem.updated_at = now
+                    to_update.append(problem)
+                else:
+                    to_create.append(Problem(
+                        user=account.user,
+                        platform="codeforces",
+                        external_id=item["external_id"],
+                        **values,
+                    ))
+            if to_create:
+                Problem.objects.bulk_create(to_create, batch_size=500)
+            if to_update:
+                Problem.objects.bulk_update(to_update, fields=list(problem_fields), batch_size=500)
+            created = len(to_create)
+            updated = len(to_update)
 
-            contest_catalog = fetch_contest_catalog() if ratings and has_budget() else {}
             rating_created = 0
             contests_synced = 0
             for entry in ratings:
@@ -160,9 +195,7 @@ def sync_account(account):
                     external_id=str(contest_id),
                     defaults=defaults,
                 )
-                for item in mapped:
-                    if item["contest_id"] != contest_id:
-                        continue
+                for item in contest_mapped.get(contest_id, []):
                     ContestProblem.objects.update_or_create(
                         contest=contest,
                         external_id=item["external_id"],

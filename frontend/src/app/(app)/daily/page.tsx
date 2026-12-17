@@ -82,7 +82,7 @@ export default function DailyPage() {
         <div className="progress mt-3"><span style={{ width: `${percent}%` }} /></div>
       </section>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-3">
+      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {data.stages.map((stage) => (
           <article key={stage.id} className="card flex flex-col p-5">
             <div className="flex items-start justify-between gap-2">
@@ -136,7 +136,7 @@ export default function DailyPage() {
         ))}
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
         <section className="card p-5">
           <h2 className="section-title">{t("daily.history")}</h2>
           <div className="mt-4 flex flex-wrap gap-1.5">
@@ -151,7 +151,7 @@ export default function DailyPage() {
           </div>
         </section>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <section className="card p-5">
             <h2 className="section-title">{t("daily.goals")}</h2>
             <ul className="mt-3 space-y-3">

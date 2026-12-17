@@ -54,6 +54,8 @@ class Problem(models.Model):
             models.Index(fields=["user", "platform"]),
             models.Index(fields=["user", "rating"]),
             models.Index(fields=["user", "-updated_at"]),
+            # Solved-problem activity scans filter by user and status and read solved_at.
+            models.Index(fields=["user", "status", "solved_at"], name="prob_user_status_solved_idx"),
         ]
         constraints = [models.UniqueConstraint(
             fields=["user", "platform", "external_id"],

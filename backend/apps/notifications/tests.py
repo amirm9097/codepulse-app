@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from apps.accounts.models import Profile
+
 from .models import Notification
 from .services import notify
 
@@ -27,6 +29,7 @@ class NotificationTests(TestCase):
         self.assertEqual(Notification.objects.filter(user=self.other, is_read=False).count(), 1)
 
     def test_respects_user_preferences(self):
+        Profile.objects.get_or_create(user=self.user)
         self.user.profile.notify_reviews = False
         self.user.profile.save()
         result = notify(self.user, "Review", "Due", kind=Notification.Kind.REVIEW)

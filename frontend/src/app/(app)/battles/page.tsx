@@ -40,6 +40,8 @@ export default function BattlesPage() {
     const waiting = queue.data?.waiting || active.some((battle) => battle.status === "running");
     if (!waiting) return;
     const timer = setInterval(() => {
+      // Do not poll while the tab is in the background.
+      if (document.visibilityState === "hidden") return;
       void list.reload(true);
       void queue.reload(true);
     }, 8000);

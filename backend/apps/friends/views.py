@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Count, Q
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -27,16 +27,27 @@ def _avatar(profile, request):
         return ""
 
 
-def _row(user, request=None):
+def _solved_counts(user_ids):
+    return {
+        row["user_id"]: row["count"]
+        for row in Problem.objects.filter(
+            user_id__in=user_ids, status=Problem.Status.SOLVED
+        ).values("user_id").annotate(count=Count("id"))
+    }
+
+
+def _row(user, request=None, solved_count=None):
     profile = getattr(user, "profile", None)
     competitive = getattr(user, "competitive", None)
+    if solved_count is None:
+        solved_count = Problem.objects.filter(user=user, status=Problem.Status.SOLVED).count()
     return {
         "user_id": user.pk,
         "username": user.username,
         "display_name": _display(user),
         "avatar_url": _avatar(profile, request),
         "competitive_rating": competitive.rating if competitive else 1200,
-        "solved": Problem.objects.filter(user=user, status=Problem.Status.SOLVED).count(),
+        "solved": solved_count,
     }
 
 
@@ -55,6 +66,7 @@ class FriendListView(APIView):
     def get(self, request):
         friends = list(friend_list(request.user))
         friend_ids = {row.pk for row in friends}
+        solved = _solved_counts(friend_ids)
         incoming = FriendRequest.objects.filter(
             to_user=request.user, status=FriendRequest.Status.PENDING
         ).select_related("from_user", "from_user__profile")
@@ -63,7 +75,7 @@ class FriendListView(APIView):
         ).select_related("to_user", "to_user__profile")
         return Response({
             "friends": [
-                {**_row(user, request), "is_friend": True, "request_pending": False}
+                {**_row(user, request, solved.get(user.pk, 0)), "is_friend": True, "request_pending": False}
                 for user in friends
             ],
             "incoming": [_pending_row(row) for row in incoming],
@@ -86,12 +98,13 @@ class FriendSearchView(APIView):
         query = (request.query_params.get("q") or "").strip()
         if len(query) < 2:
             return Response({"results": []})
-        users = (
+        users = list(
             User.objects.filter(is_active=True)
             .exclude(pk=request.user.pk)
             .filter(Q(username__icontains=query) | Q(profile__display_name__icontains=query))
             .select_related("profile", "competitive")[:10]
         )
+        solved = _solved_counts([user.pk for user in users])
         friend_ids = {user.pk for user in friend_list(request.user)}
         pending_ids = set(
             FriendRequest.objects.filter(
@@ -100,7 +113,7 @@ class FriendSearchView(APIView):
         )
         return Response({"results": [
             {
-                **_row(user, request),
+                **_row(user, request, solved.get(user.pk, 0)),
                 "is_friend": user.pk in friend_ids,
                 "request_pending": user.pk in pending_ids,
             }

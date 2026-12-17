@@ -34,19 +34,21 @@ export default function HomePage() {
   return (
     <div className="app-bg" style={{ background: "var(--hero-grad), var(--bg)" }}>
       <header className="sticky top-0 z-30 border-b backdrop-blur-xl" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--bg) 82%, transparent)" }}>
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 md:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl text-white" style={{ background: "linear-gradient(140deg, var(--accent), var(--green))" }}>
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-5 md:px-8">
+          <Link href="/" aria-label={t("app.name")} className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white" style={{ background: "linear-gradient(140deg, var(--accent), var(--green))" }}>
               <Activity size={18} />
             </span>
-            <span className="text-sm font-bold tracking-tight">{t("app.name")}</span>
+            <span className="hidden text-sm font-bold tracking-tight sm:inline">{t("app.name")}</span>
           </Link>
           <div className="flex items-center gap-1.5">
             <LanguageSwitcher compact />
             <button className="icon-btn" onClick={toggle} aria-label={t("theme.toggle")}>
               {resolved === "dark" ? <Sun size={15} /> : <Moon size={15} />}
             </button>
-            <Link href="/login" className="btn btn-ghost hidden sm:inline-flex">{t("auth.signIn")}</Link>
+            <div className="hidden sm:block">
+              <Link href="/login" className="btn btn-ghost">{t("auth.signIn")}</Link>
+            </div>
             <Link href="/register" className="btn btn-primary">{t("auth.signUp")}</Link>
           </div>
         </div>

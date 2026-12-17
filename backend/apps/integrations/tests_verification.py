@@ -89,10 +89,24 @@ class VerificationFlowTests(TestCase):
 
     def test_handle_linked_to_another_user_is_rejected(self):
         other = User.objects.create_user(username="other", email="other-v@example.com", password="StrongPass123!")
-        PlatformAccount.objects.create(user=other, platform="codeforces", handle="tourist")
+        PlatformAccount.objects.create(
+            user=other,
+            platform="codeforces",
+            handle="tourist",
+            metadata={"verified_at": timezone.now().isoformat()},
+        )
         response = self.start("tourist")
         self.assertEqual(response.status_code, 400)
         self.assertIn("already linked", response.data["detail"])
+
+    def test_unverified_claim_does_not_reserve_a_handle(self):
+        # An unverified row can be created by anyone, so it must not let a user
+        # block the real owner from starting verification. The database still
+        # allows only one verified owner for the handle.
+        other = User.objects.create_user(username="claim", email="claim-v@example.com", password="StrongPass123!")
+        PlatformAccount.objects.create(user=other, platform="codeforces", handle="tourist")
+        response = self.start("tourist")
+        self.assertEqual(response.status_code, 201)
 
     def test_new_code_replaces_the_previous_pending_code(self):
         first = self.start("tourist")
