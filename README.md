@@ -18,7 +18,7 @@ No Docker is used. The commands below run on native Windows 11 with Git Bash or 
 - Admin control panel: `/control-panel/` by default (`ADMIN_URL_PATH`). Only superusers can open it.
 - Authentication: JWT access token (15 minutes) plus rotating/blacklisting refresh token (7 days). Each API view filters data by the authenticated user.
 - Database: PostgreSQL via `DATABASE_URL` or separate `POSTGRES_*` values.
-- Static files: WhiteNoise with compressed manifest storage. Media uploads (avatars) are stored under `MEDIA_ROOT`.
+- Static files: WhiteNoise with compressed manifest storage. Avatar uploads use local disk under `MEDIA_ROOT` in development and required S3-compatible object storage in production.
 - Frontend: Next.js App Router, client-side API calls to `NEXT_PUBLIC_API_URL`.
 - Background work is command-based, not an in-process scheduler. Automatic Codeforces sync runs from app requests; reminders run from a management command.
 
@@ -54,6 +54,7 @@ Backend (`backend/requirements.txt`):
 - Django 5.2
 - Django REST Framework, SimpleJWT, django-cors-headers, django-filter
 - django-environ
+- django-storages[s3] with boto3 (S3-compatible avatar storage)
 - drf-spectacular
 - psycopg[binary] 3.2
 - Pillow 13
@@ -63,7 +64,7 @@ Backend (`backend/requirements.txt`):
 Frontend (`frontend/package.json`):
 
 - Runtime: Next.js 16, React 19, TypeScript 5.7, Tailwind CSS 4, Lucide React, local SVG charts, Fontsource Inter and Vazirmatn
-- Development/test: ESLint 9 with `eslint-config-next`, Vitest 3, Testing Library, jsdom
+- Development/test: ESLint 9 with `eslint-config-next`, Vitest 5, Testing Library, jsdom
 
 ## Features
 
@@ -207,6 +208,14 @@ Local development values are listed in `backend/.env.example`. Production values
 | `DJANGO_EMAIL_USE_TLS` | `True` by default |
 | `DJANGO_DEFAULT_FROM_EMAIL` | From address. Required in production |
 | `ADMIN_URL_PATH` | Admin control-panel path, default `control-panel` |
+| `DJANGO_STORAGE_BACKEND` | `filesystem` for local development (default when `DJANGO_DEBUG=True`); `s3` is required in production |
+| `DJANGO_S3_BUCKET` | S3-compatible bucket name for avatars. Required in production |
+| `DJANGO_S3_REGION` | Bucket region, for example `auto` for Cloudflare R2 or `us-west-004` for Backblaze B2. Required in production |
+| `DJANGO_S3_ENDPOINT_URL` | S3-compatible endpoint, for example `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`; omit for AWS S3 |
+| `DJANGO_S3_ACCESS_KEY_ID` | Bucket access key ID. Required in production |
+| `DJANGO_S3_SECRET_ACCESS_KEY` | Bucket secret access key. Required in production |
+| `DJANGO_S3_CUSTOM_DOMAIN` | Optional public host for avatar URLs, with optional bucket path. No `https://` and no trailing `/`. See `deploy/vercel/README.md` |
+| `DJANGO_MEDIA_ROOT` | Local development upload directory, default `backend/media`. Ignored when `DJANGO_STORAGE_BACKEND=s3` |
 | `CODEFORCES_API_BASE` | Codeforces API base, default `https://codeforces.com/api` |
 | `CODEFORCES_PROFILE_BASE` | Profile mirror base, default `https://codeforces.me/profile` |
 | `AUTO_SYNC_MIN_INTERVAL_MINUTES` | Minimum automatic sync interval, default 0 locally, 10 in the production setup |
@@ -220,7 +229,10 @@ When `DJANGO_DEBUG=False`, Django fails at startup with `ImproperlyConfigured` i
 - `CORS_ALLOWED_ORIGINS` or `CSRF_TRUSTED_ORIGINS` is missing, invalid, contains `*`, ends with `/`, or lacks the `FRONTEND_URL` origin (CORS);
 - `FRONTEND_URL` is missing or is not a full `http://` or `https://` URL;
 - `DJANGO_EMAIL_BACKEND` is not the SMTP backend, or SMTP host/user/password/from-email values are missing or placeholders;
-- `DJANGO_EMAIL_PORT` is less than 1.
+- `DJANGO_EMAIL_PORT` is less than 1;
+- `DJANGO_STORAGE_BACKEND` is not `s3`, or `DJANGO_S3_BUCKET`, `DJANGO_S3_REGION`, `DJANGO_S3_ACCESS_KEY_ID`, or `DJANGO_S3_SECRET_ACCESS_KEY` is missing or a placeholder;
+- `DJANGO_S3_ENDPOINT_URL` is not a valid http(s) URL or ends with `/`;
+- `DJANGO_S3_CUSTOM_DOMAIN` includes a scheme, credentials, a query/fragment, whitespace, or starts or ends with `/`. An optional bucket path inside the value is allowed.
 
 ### Frontend (`frontend/.env.local` or build environment)
 
@@ -252,8 +264,9 @@ Use Neon Free PostgreSQL for `DATABASE_URL`. Set these environment variables in 
 - `FRONTEND_URL` = public frontend origin
 - `DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `DJANGO_EMAIL_HOST=smtp.resend.com`, `DJANGO_EMAIL_PORT=2587`, `DJANGO_EMAIL_USER=resend`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS=True`, `DJANGO_DEFAULT_FROM_EMAIL`
 - `ADMIN_URL_PATH` and optional sync/grace interval settings
+- `DJANGO_STORAGE_BACKEND=s3`, `DJANGO_S3_BUCKET`, `DJANGO_S3_REGION`, `DJANGO_S3_ENDPOINT_URL`, `DJANGO_S3_ACCESS_KEY_ID`, `DJANGO_S3_SECRET_ACCESS_KEY`, and optional `DJANGO_S3_CUSTOM_DOMAIN` for persistent avatar storage
 
-Vercel Functions do not sleep for 15 minutes like Render Free. They can have a short cold start on the first request. Vercel blocks outbound port 25 only, so Resend port 2587 is allowed. Uploaded media uses `/tmp/codepulse-media` on Vercel and is temporary; use object storage if avatars must be permanent.
+Vercel Functions do not sleep for 15 minutes like Render Free. They can have a short cold start on the first request. Vercel blocks outbound port 25 only, so Resend port 2587 is allowed. Vercel production does not store avatars in `/tmp`. Local development uses `backend/media`; production requires S3-compatible object storage. Missing production storage settings stop startup and build with a clear error. See [`deploy/vercel/README.md`](deploy/vercel/README.md) for provider options, costs, bucket setup, and existing-file migration.
 
 Missing production values stop startup with a clear error.
 
@@ -261,7 +274,7 @@ In production Django enables HTTPS redirect, HSTS (including subdomains and prel
 
 ### Frontend (Vercel)
 
-- Import the repository with Root Directory set to `frontend`. `frontend/vercel.json` runs `npm ci` and `npm run build`.
+- Import the repository with Root Directory set to `frontend`. `frontend/vercel.json` runs `npm ci --no-audit --no-fund` and `npm run build`.
 - Set `NEXT_PUBLIC_API_URL` to the public Vercel backend base, including `/api`, for example `https://codepulse-api.vercel.app/api`.
 - Verify the deployed origin is listed in backend `CORS_ALLOWED_ORIGINS` and backend `CSRF_TRUSTED_ORIGINS`, and `FRONTEND_URL` matches the public frontend URL.
 - Do not deploy secrets in `NEXT_PUBLIC_*` variables.
@@ -458,7 +471,8 @@ Implemented protections:
 - Bulk problem actions accept at most 500 IDs; manual imports accept at most 500 items with 30 topics each; rating history is read-only.
 - Rate limits are configured for anonymous/authenticated requests and auth/registration/sync/public scopes. The default cache is LocMemCache, so rate limits are per process; use a shared cache such as Redis when running multiple Gunicorn workers.
 - API and Next.js responses set frame, sniffing, referrer, and permissions headers. HSTS, HTTPS redirect, secure cookies, and explicit allowed hosts are enabled when `DEBUG=False`.
-- Production startup validates secret key, allowed hosts, CORS, CSRF, frontend URL, and SMTP settings. Production frontend build validates `NEXT_PUBLIC_API_URL`.
+- Production startup validates secret key, allowed hosts, CORS, CSRF, frontend URL, SMTP settings, and S3-compatible storage settings. Production frontend build validates `NEXT_PUBLIC_API_URL`.
+- Avatar uploads use local filesystem storage in development and persistent S3-compatible object storage in production. The upload and delete API stays the same.
 - Demo commands refuse to run when `DEBUG=False`; demo credentials are absent from frontend source and bundles.
 
 Known limits to review before public launch:
@@ -466,8 +480,9 @@ Known limits to review before public launch:
 - Tokens are stored in `localStorage` for persistence; this does not protect them from same-origin XSS. Consider HttpOnly cookies or a backend-for-frontend for higher-risk deployments.
 - Access tokens remain valid until they expire (15 minutes); logout blacklists only the refresh token. Use short lifetimes or an access-token denylist if immediate revocation is required.
 - Registration does not verify email ownership.
-- Production SMTP must be tested with a real provider account before launch.
-- Multi-worker rate limits need a shared cache to apply globally.
+- Production SMTP, S3 uploads, and the live Vercel deployment must be tested with real provider accounts before launch.
+- Multi-worker rate limits need a shared cache to apply globally. On serverless functions, each instance has its own local-memory rate-limit counters.
+- Replacing an avatar leaves the previous object in storage; deleting an avatar removes the current object.
 
 ## Troubleshooting
 

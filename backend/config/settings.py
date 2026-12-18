@@ -133,18 +133,95 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_URL = "media/"
-# Vercel Functions have a read-only filesystem except for temporary files in /tmp.
-default_media_root = "/tmp/codepulse-media" if env.bool("VERCEL", default=False) else str(BASE_DIR / "media")
-MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", default=default_media_root))
+MEDIA_URL = "/media/"
+# Local development stores uploads on local disk. Production must use persistent
+# S3-compatible object storage because Vercel Functions only have temporary
+# per-instance /tmp storage.
+MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", default=str(BASE_DIR / "media")))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+def _validate_http_url(name, value, allow_path=False):
+    parsed = urlparse(value)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or parsed.params
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ImproperlyConfigured(f"{name} must be a full http:// or https:// URL without credentials or query strings.")
+    if not allow_path and parsed.path not in ("", "/"):
+        raise ImproperlyConfigured(f"{name} must be an origin without a path, for example https://storage.example.com.")
+    if value.endswith("/"):
+        raise ImproperlyConfigured(f"{name} must not end with '/'.")
+
+
+_storage_backend = env("DJANGO_STORAGE_BACKEND", default="filesystem" if DEBUG else "s3").strip().lower()
+if _storage_backend not in {"filesystem", "s3"}:
+    raise ImproperlyConfigured("DJANGO_STORAGE_BACKEND must be 'filesystem' or 's3'.")
+if _storage_backend == "filesystem" and not DEBUG:
+    raise ImproperlyConfigured(
+        "Set DJANGO_STORAGE_BACKEND=s3 in production so uploaded avatars persist outside temporary server storage."
+    )
+
+
+def _required_storage_setting(name):
+    value = env(name, default="").strip()
+    if not value or "change-me" in value.lower() or "replace-with" in value.lower():
+        raise ImproperlyConfigured(f"Set {name} to configure S3-compatible avatar storage.")
+    return value
+
 
 # Compressed static files come from Whitenoise, so the API can serve the admin
 # panel without a separate web server.
-STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
-}
+if _storage_backend == "s3":
+    S3_BUCKET = _required_storage_setting("DJANGO_S3_BUCKET")
+    S3_REGION = _required_storage_setting("DJANGO_S3_REGION")
+    S3_ACCESS_KEY_ID = _required_storage_setting("DJANGO_S3_ACCESS_KEY_ID")
+    S3_SECRET_ACCESS_KEY = _required_storage_setting("DJANGO_S3_SECRET_ACCESS_KEY")
+    S3_ENDPOINT_URL = env("DJANGO_S3_ENDPOINT_URL", default="").strip()
+    if S3_ENDPOINT_URL:
+        _validate_http_url("DJANGO_S3_ENDPOINT_URL", S3_ENDPOINT_URL, allow_path=True)
+    S3_CUSTOM_DOMAIN = env("DJANGO_S3_CUSTOM_DOMAIN", default="").strip()
+    if S3_CUSTOM_DOMAIN:
+        if (
+            "://" in S3_CUSTOM_DOMAIN
+            or S3_CUSTOM_DOMAIN.startswith("/")
+            or S3_CUSTOM_DOMAIN.endswith("/")
+            or "//" in S3_CUSTOM_DOMAIN
+            or "?" in S3_CUSTOM_DOMAIN
+            or "#" in S3_CUSTOM_DOMAIN
+            or "@" in S3_CUSTOM_DOMAIN
+            or any(char.isspace() for char in S3_CUSTOM_DOMAIN)
+        ):
+            raise ImproperlyConfigured(
+                "DJANGO_S3_CUSTOM_DOMAIN must be a host name with an optional bucket path, without "
+                "http:// or a trailing slash, for example pub-xxxxx.r2.dev."
+            )
+    _s3_options = {
+        "bucket_name": S3_BUCKET,
+        "region_name": S3_REGION,
+        "access_key": S3_ACCESS_KEY_ID,
+        "secret_key": S3_SECRET_ACCESS_KEY,
+        "querystring_auth": False,
+        "file_overwrite": False,
+    }
+    if S3_ENDPOINT_URL:
+        _s3_options["endpoint_url"] = S3_ENDPOINT_URL
+    if S3_CUSTOM_DOMAIN:
+        _s3_options["custom_domain"] = S3_CUSTOM_DOMAIN
+    STORAGES = {
+        "default": {"BACKEND": "storages.backends.s3.S3Storage", "OPTIONS": _s3_options},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
+else:
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
 
 if DEBUG:
     CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000", "http://127.0.0.1:3000"])

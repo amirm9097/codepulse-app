@@ -26,6 +26,13 @@ def production_env(**overrides):
         "DJANGO_EMAIL_PASSWORD",
         "DJANGO_EMAIL_USE_TLS",
         "DJANGO_DEFAULT_FROM_EMAIL",
+        "DJANGO_STORAGE_BACKEND",
+        "DJANGO_S3_BUCKET",
+        "DJANGO_S3_REGION",
+        "DJANGO_S3_ENDPOINT_URL",
+        "DJANGO_S3_ACCESS_KEY_ID",
+        "DJANGO_S3_SECRET_ACCESS_KEY",
+        "DJANGO_S3_CUSTOM_DOMAIN",
     ):
         env.pop(key, None)
     env.update({
@@ -42,6 +49,13 @@ def production_env(**overrides):
         "DJANGO_EMAIL_PASSWORD": "valid-smtp-password",
         "DJANGO_EMAIL_USE_TLS": "True",
         "DJANGO_DEFAULT_FROM_EMAIL": "CODEPULSE <noreply@example.test>",
+        "DJANGO_STORAGE_BACKEND": "s3",
+        "DJANGO_S3_BUCKET": "codepulse-test-media",
+        "DJANGO_S3_REGION": "auto",
+        "DJANGO_S3_ENDPOINT_URL": "https://account-id.r2.cloudflarestorage.com",
+        "DJANGO_S3_ACCESS_KEY_ID": "test-s3-access-key",
+        "DJANGO_S3_SECRET_ACCESS_KEY": "test-s3-secret-key",
+        "DJANGO_S3_CUSTOM_DOMAIN": "pub-test.r2.dev",
     })
     env.update(overrides)
     for key, value in list(env.items()):
@@ -51,15 +65,18 @@ def production_env(**overrides):
 
 
 class ProductionSettingsTests(SimpleTestCase):
-    def load_settings(self, **overrides):
+    def run_settings(self, code="import config.settings", **overrides):
         return subprocess.run(
-            [sys.executable, "-c", "import config.settings"],
+            [sys.executable, "-c", code],
             cwd=BACKEND_DIR,
             env=production_env(**overrides),
             capture_output=True,
             text=True,
             check=False,
         )
+
+    def load_settings(self, **overrides):
+        return self.run_settings(**overrides)
 
     def assertStartupFails(self, message, **overrides):
         result = self.load_settings(**overrides)
@@ -69,6 +86,52 @@ class ProductionSettingsTests(SimpleTestCase):
     def test_complete_production_configuration_loads(self):
         result = self.load_settings()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_complete_production_configuration_uses_s3_storage(self):
+        result = self.run_settings(
+            "import config.settings as s; "
+            "d = s.STORAGES['default']; "
+            "print(d['BACKEND']); "
+            "print(d['OPTIONS']['bucket_name']); "
+            "print(d['OPTIONS']['custom_domain']); "
+            "print(d['OPTIONS']['querystring_auth'])"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip().splitlines(),
+            ["storages.backends.s3.S3Storage", "codepulse-test-media", "pub-test.r2.dev", "False"],
+        )
+
+    def test_filesystem_storage_fails_in_production(self):
+        self.assertStartupFails(
+            "Set DJANGO_STORAGE_BACKEND=s3 in production",
+            DJANGO_STORAGE_BACKEND="filesystem",
+        )
+
+    def test_unknown_storage_backend_fails(self):
+        self.assertStartupFails(
+            "DJANGO_STORAGE_BACKEND must be 'filesystem' or 's3'",
+            DJANGO_STORAGE_BACKEND="gcs",
+        )
+
+    def test_missing_s3_bucket_fails(self):
+        self.assertStartupFails("DJANGO_S3_BUCKET", DJANGO_S3_BUCKET="")
+
+    def test_missing_s3_credentials_fail(self):
+        self.assertStartupFails("DJANGO_S3_ACCESS_KEY_ID", DJANGO_S3_ACCESS_KEY_ID="")
+        self.assertStartupFails("DJANGO_S3_SECRET_ACCESS_KEY", DJANGO_S3_SECRET_ACCESS_KEY="replace-with-secret")
+
+    def test_invalid_s3_endpoint_fails(self):
+        self.assertStartupFails(
+            "DJANGO_S3_ENDPOINT_URL",
+            DJANGO_S3_ENDPOINT_URL="account-id.r2.cloudflarestorage.com",
+        )
+
+    def test_invalid_s3_custom_domain_fails(self):
+        self.assertStartupFails(
+            "DJANGO_S3_CUSTOM_DOMAIN",
+            DJANGO_S3_CUSTOM_DOMAIN="https://pub-test.r2.dev",
+        )
 
     def test_missing_allowed_hosts_fails(self):
         self.assertStartupFails("Set DJANGO_ALLOWED_HOSTS", DJANGO_ALLOWED_HOSTS="")

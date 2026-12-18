@@ -166,6 +166,7 @@ urlpatterns = [
     ),
 ]
 
-# Media files (avatar uploads). Served by Django so they work on a host that
-# has no separate media server.
-urlpatterns += [re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT})]
+# Local media files (avatar uploads). Production stores avatars in object
+# storage, so Django serves uploads only with the local filesystem backend.
+if settings.STORAGES["default"]["BACKEND"] == "django.core.files.storage.FileSystemStorage":
+    urlpatterns += [re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT})]

@@ -224,6 +224,8 @@ class UploadAndInputValidationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.user.profile.refresh_from_db()
         self.assertTrue(self.user.profile.avatar)
+        avatar_url = response.data["profile"]["avatar_url"]
+        self.assertTrue(avatar_url.startswith("http://testserver/media/avatars/"), avatar_url)
 
     def test_avatar_filename_cannot_control_stored_extension(self):
         buffer = BytesIO()
