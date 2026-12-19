@@ -5,11 +5,12 @@
 
 {% block extrastyle %}
   {{ block.super }}
+  <link rel="icon" type="image/svg+xml" href="{% static 'admin/img/codepulse-logo.svg' %}">
 {% endblock %}
 
 {% block responsive %}
   {{ block.super }}
-  <link rel="stylesheet" href="{% static 'admin/css/codepulse-admin.css' %}?v=12">
+  <link rel="stylesheet" href="{% static 'admin/css/codepulse-admin.css' %}?v=14">
 {% endblock %}
 
 {% block branding %}
@@ -18,7 +19,7 @@
       <button type="button" class="cp-menu-toggle" aria-label="Open navigation" data-cp-menu-toggle>☰</button>
     {% endif %}
     <a class="cp-brand" href="{% url 'admin:index' %}">
-      <span class="cp-brand-mark" aria-hidden="true">C<span>P</span></span>
+      <img class="cp-brand-logo" src="{% static 'admin/img/codepulse-logo.svg' %}" alt="" width="40" height="40">
       <span class="cp-brand-copy">
         <strong>CODEPULSE</strong>
         <small>Control Center</small>

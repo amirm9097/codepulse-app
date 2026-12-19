@@ -192,9 +192,15 @@ class Tournament(models.Model):
         FINISHED = "finished", "Finished"
         CANCELLED = "cancelled", "Cancelled"
 
+    class Format(models.TextChoices):
+        STANDARD = "standard", "Standard tournament"
+        ELIMINATION = "elimination", "Random elimination"
+        RANKED = "ranked", "Random ranked competition"
+
     name = models.CharField(max_length=140)
     slug = models.SlugField(max_length=160, unique=True)
     description = models.TextField(blank=True)
+    format = models.CharField(max_length=12, choices=Format.choices, default=Format.STANDARD)
     status = models.CharField(max_length=14, choices=Status.choices, default=Status.DRAFT)
     max_players = models.PositiveIntegerField(default=32)
     qualification_rounds = models.PositiveSmallIntegerField(default=3)
@@ -239,6 +245,8 @@ class TournamentRegistration(models.Model):
     wins = models.PositiveIntegerField(default=0)
     losses = models.PositiveIntegerField(default=0)
     draws = models.PositiveIntegerField(default=0)
+    final_rank = models.PositiveIntegerField(null=True, blank=True)
+    rating_delta = models.SmallIntegerField(default=0)
     registered_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

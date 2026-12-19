@@ -18,7 +18,7 @@ from apps.notifications.services import notify
 from .display import display_name
 from .judging import JudgingError, accepted_at, choose_problem, verified_handle
 from .models import Tournament, TournamentMatch, TournamentRegistration, Trophy
-from .ratings import profile_for
+from .ratings import apply_ranked_result, profile_for
 
 POINTS_WIN = 3.0
 POINTS_DRAW = 1.0
@@ -97,6 +97,8 @@ def standings(tournament):
             "losses": registration.losses,
             "draws": registration.draws,
             "buchholz": buchholz,
+            "rating_delta": registration.rating_delta,
+            "final_rank": registration.final_rank,
         })
     rows.sort(key=lambda row: (-row["points"], -row["buchholz"], -row["wins"], row["seed"], row["user_id"]))
     for position, row in enumerate(rows, start=1):
@@ -331,6 +333,7 @@ def close_round(tournament):
                 resolve_match(match)
             except Exception:
                 pass
+        match.refresh_from_db()
     pending = [
         match for match in matches
         if match.status == TournamentMatch.Status.RUNNING
@@ -347,8 +350,169 @@ def close_round(tournament):
         tournament.current_round += 1
         tournament.save(update_fields=["current_round"])
         _create_swiss_round(tournament, tournament.current_round)
+    elif tournament.format == Tournament.Format.RANKED:
+        finish_ranked(tournament)
+        tournament.refresh_from_db()
     else:
         build_knockout(tournament)
+    return tournament
+
+
+RANKED_K_FACTOR = 32
+
+
+def ranked_rating_delta(rank, total):
+    """Rating change by final rank: first place gains the most, last loses the most."""
+    if total <= 1:
+        return 0
+    return round(RANKED_K_FACTOR * (total + 1 - 2 * rank) / (total - 1))
+
+
+def finish_ranked(tournament):
+    """Finish a ranked competition and give every player a rating change by rank."""
+    posted = []
+    with transaction.atomic():
+        locked = Tournament.objects.select_for_update().get(pk=tournament.pk)
+        if locked.status == Tournament.Status.FINISHED:
+            return locked
+        if locked.format != Tournament.Format.RANKED or locked.status != Tournament.Status.QUALIFICATION:
+            raise TournamentError("Only a running ranked competition can finish by rank.")
+        rows = standings(locked)
+        if len(rows) < 2:
+            raise TournamentError("At least two players are required for a ranked competition.")
+        registrations = {
+            row.user_id: row
+            for row in locked.registrations.select_related("user")
+        }
+        total = len(rows)
+        for row in rows:
+            registration = registrations[row["user_id"]]
+            wanted = ranked_rating_delta(row["rank"], total)
+            actual = apply_ranked_result(
+                registration.user,
+                wanted,
+                wins=registration.wins,
+                losses=registration.losses,
+                draws=registration.draws,
+            )
+            registration.final_rank = row["rank"]
+            registration.rating_delta = actual
+            registration.save(update_fields=["final_rank", "rating_delta"])
+            posted.append((registration.user, row["rank"], actual))
+        locked.status = Tournament.Status.FINISHED
+        locked.save(update_fields=["status"])
+    for user, rank, delta in posted:
+        change = f"{delta:+d}" if delta else "0"
+        notify(
+            user,
+            "Ranked competition finished",
+            f"{locked.name}: you ranked #{rank}. Rating change: {change}.",
+            kind=Notification.Kind.CONTEST,
+            url=f"/tournaments/{locked.slug}",
+        )
+    return locked
+
+
+def _active_tournament_user_ids():
+    return set(
+        TournamentRegistration.objects.filter(
+            status=TournamentRegistration.Status.REGISTERED,
+            tournament__status__in=[
+                Tournament.Status.REGISTRATION,
+                Tournament.Status.QUALIFICATION,
+                Tournament.Status.KNOCKOUT,
+            ],
+        ).values_list("user_id", flat=True)
+    )
+
+
+def create_random_competition(*, created_by, format, player_count=4, rounds=3, round_minutes=45, players=None):
+    """Create and start a random competition with verified players.
+
+    Elimination: each round pairs players; losers are removed until one winner stays.
+    Ranked: every player plays each round; all players get a rating change by final rank.
+    """
+    if format not in (Tournament.Format.ELIMINATION, Tournament.Format.RANKED):
+        raise TournamentError("Choose elimination or ranked competition.")
+    active_ids = _active_tournament_user_ids()
+    if players:
+        selected = list(players)
+        if len({player.pk for player in selected}) != len(selected):
+            raise TournamentError("Choose each player only once.")
+        if len(selected) < 2:
+            raise TournamentError("Choose at least two players.")
+        for user in selected:
+            if not user.is_active:
+                raise TournamentError("All players must be active.")
+            if not verified_handle(user):
+                raise TournamentError("All players need a verified Codeforces account.")
+            if user.pk in active_ids:
+                raise TournamentError(f"{display_name(user)} is already in an active competition.")
+    else:
+        from .battles import eligible_verified_users
+
+        candidates = [
+            user for user in eligible_verified_users() if user.pk not in active_ids
+        ]
+        count = max(2, min(int(player_count or 4), 16))
+        if len(candidates) < count:
+            raise TournamentError(
+                f"At least {count} available verified players are required. "
+                f"Only {len(candidates)} are available."
+            )
+        selected = random.SystemRandom().sample(candidates, count)
+
+    count = len(selected)
+    if format == Tournament.Format.RANKED:
+        actual_rounds = max(1, min(int(rounds or 3), max(1, count - 1)))
+        description = (
+            "Random ranked competition: all players play one opponent each round. "
+            "Every player gets a competitive rating change by final rank."
+        )
+        label = "Random ranked competition"
+    else:
+        actual_rounds = 0
+        description = (
+            "Random elimination: every player plays one opponent each round. "
+            "The loser is removed and the winner advances."
+        )
+        label = "Random elimination"
+
+    now = timezone.now()
+    minutes = max(15, min(int(round_minutes or 45), 120))
+    name = f"{label} · {timezone.localtime(now).strftime('%b %d, %Y %H:%M')}"[:140]
+    with transaction.atomic():
+        tournament = Tournament.objects.create(
+            name=name,
+            slug=Tournament.make_slug(name),
+            description=description,
+            format=format,
+            status=Tournament.Status.REGISTRATION,
+            max_players=count,
+            qualification_rounds=actual_rounds,
+            qualifiers=0,
+            round_minutes=minutes,
+            registration_deadline=now,
+            starts_at=now,
+            created_by=created_by,
+        )
+        random.SystemRandom().shuffle(selected)
+        for user in selected:
+            TournamentRegistration.objects.create(tournament=tournament, user=user)
+        if format == Tournament.Format.ELIMINATION:
+            start_random_knockout(tournament)
+        else:
+            start_qualification(tournament)
+
+    if format == Tournament.Format.ELIMINATION:
+        for user in selected:
+            notify(
+                user,
+                "Random elimination started",
+                f"{tournament.name}: your first opponent and problem are ready.",
+                kind=Notification.Kind.CONTEST,
+                url=f"/tournaments/{tournament.slug}",
+            )
     return tournament
 
 

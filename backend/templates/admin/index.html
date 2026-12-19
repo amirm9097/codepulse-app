@@ -23,7 +23,7 @@
     {% if user.is_owner %}
       <a class="cp-btn" href="{% url 'admin:codepulse_create_admin' %}">Create admin</a>
     {% endif %}
-    <a class="cp-btn" href="{% url 'admin:codepulse_random_battle' %}">Start random battle</a>
+    <a class="cp-btn" href="{% url 'admin:codepulse_random_competition' %}">Random competition</a>
     <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_email' %}">Send email / notice</a>
   </div>
 </div>
@@ -73,8 +73,9 @@
       {% endif %}
       <a class="cp-shortcut" href="{% url 'admin:accounts_user_changelist' %}"><strong>Users &amp; profiles</strong><span>Verify, edit profiles, ban or delete accounts</span></a>
       <a class="cp-shortcut" href="{% url 'admin:accounts_profile_changelist' %}"><strong>Profile settings</strong><span>Languages, themes, privacy, notifications</span></a>
-      <a class="cp-shortcut" href="{% url 'admin:competition_competitionsetting_changelist' %}"><strong>Battle ratings</strong><span>Random battles and problem rating range</span></a>
-      <a class="cp-shortcut" href="{% url 'admin:competition_tournament_changelist' %}"><strong>Tournaments</strong><span>Start random knockout, disqualify players</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:codepulse_random_competition' %}"><strong>Random competition</strong><span>Elimination or ranked mode with rating by rank</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:competition_competitionsetting_changelist' %}"><strong>Battle ratings</strong><span>Matchmaking and problem rating range</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:competition_tournament_changelist' %}"><strong>Tournaments</strong><span>Close rounds, disqualify players, view brackets</span></a>
       <a class="cp-shortcut" href="{% url 'admin:competition_teamcompetition_changelist' %}"><strong>Team competitions</strong><span>Start, verify submissions, finish now</span></a>
       <a class="cp-shortcut" href="{% url 'admin:contests_problembankentry_changelist' %}"><strong>Problem bank</strong><span>Own contest problems with Codeforces fallback</span></a>
       <a class="cp-shortcut" href="{% url 'admin:competition_team_changelist' %}"><strong>Teams &amp; groups</strong><span>Members, invitations, groups, teams</span></a>

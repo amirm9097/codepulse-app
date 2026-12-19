@@ -282,6 +282,8 @@ class TournamentDetailView(APIView):
                 "losses": registration.losses,
                 "draws": registration.draws,
                 "seed": registration.seed,
+                "final_rank": registration.final_rank,
+                "rating_delta": registration.rating_delta,
             } if registration else None,
             "trophies": TrophySerializer(tournament.trophies.all(), many=True).data,
         })

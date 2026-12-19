@@ -77,10 +77,10 @@ class MatchmakingTicketAdmin(admin.ModelAdmin):
 @admin.register(Tournament)
 class TournamentAdmin(admin.ModelAdmin):
     list_display = (
-        "name", "status", "current_round", "starts_at",
+        "name", "format", "status", "current_round", "starts_at",
         "max_players", "qualifiers", "qualification_rounds", "created_by",
     )
-    list_filter = ("status",)
+    list_filter = ("format", "status")
     search_fields = ("name", "slug")
     actions = [
         "open_registration", "start_tournament", "start_random_knockout_action", "close_round_action",

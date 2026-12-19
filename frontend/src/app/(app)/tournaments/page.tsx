@@ -75,8 +75,15 @@ export default function TournamentsPage() {
           {data?.tournaments.map((tournament) => (
             <article key={tournament.slug} className="card flex flex-col p-5">
               <div className="flex items-start justify-between gap-2">
-                <Badge tone={TONE[tournament.status] ?? "gray"}>{t(`tournaments.status.${tournament.status}`)}</Badge>
-                <span className="muted text-[10px]">{formatNumber(tournament.max_players, language)} {t("leaderboard.player")}</span>
+                <Badge tone={TONE[tournament.status] ?? "gray"}>
+                  {tournament.format === "ranked" && tournament.status === "qualification"
+                    ? t("tournaments.status.ranked")
+                    : t(`tournaments.status.${tournament.status}`)}
+                </Badge>
+                <span className="muted text-[10px]">
+                  {tournament.format && tournament.format !== "standard" && `${t(`tournaments.format.${tournament.format}`)} · `}
+                  {formatNumber(tournament.max_players, language)} {t("leaderboard.player")}
+                </span>
               </div>
               <h2 className="mt-3 text-sm font-semibold">{tournament.name}</h2>
               <p className="text2 mt-1 line-clamp-2 text-[11px] leading-5">{tournament.description}</p>
@@ -84,7 +91,11 @@ export default function TournamentsPage() {
                 <span className="flex items-center gap-1"><CalendarClock size={10} /> {formatDateTime(tournament.starts_at, language)}</span>
               </p>
               <p className="muted mt-1 text-[10px]">
-                {t("tournaments.round", { round: tournament.current_round })} · {tournament.qualification_rounds}× {t("tournaments.stage.qualification")} · {tournament.qualifiers} {t("tournaments.stage.knockout")}
+                {tournament.format === "elimination"
+                  ? t("tournaments.format.eliminationMeta")
+                  : tournament.format === "ranked"
+                    ? t("tournaments.format.rankedMeta", { rounds: tournament.qualification_rounds })
+                    : `${t("tournaments.round", { round: tournament.current_round })} · ${tournament.qualification_rounds}× ${t("tournaments.stage.qualification")} · ${tournament.qualifiers} ${t("tournaments.stage.knockout")}`}
               </p>
               <div className="mt-auto flex flex-wrap gap-1.5 pt-4">
                 <Link href={`/tournaments/${tournament.slug}`} className="btn btn-primary btn-sm">{t("common.detail")}</Link>

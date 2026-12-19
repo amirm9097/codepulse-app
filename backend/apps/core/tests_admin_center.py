@@ -13,7 +13,7 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from apps.competition import tournaments as tournament_service
 from apps.competition.judging import choose_problem
 from apps.competition.models import (
-    Battle,
+    CompetitiveProfile,
     Team,
     TeamCompetition,
     TeamRegistration,
@@ -67,7 +67,8 @@ class AdminCenterTests(TestCase):
         response = self.client.get(reverse("admin:index"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Overview")
-        self.assertContains(response, "Start random battle")
+        self.assertContains(response, "Random competition")
+        self.assertNotContains(response, "Start random battle")
         self.assertContains(response, "Send email / notice")
         self.assertContains(response, "CODEPULSE")
 
@@ -119,7 +120,7 @@ class AdminCenterTests(TestCase):
             "admin:notifications_notificationpreference_changelist",
             "admin:core_sitemodule_changelist",
             "admin:codepulse_email",
-            "admin:codepulse_random_battle",
+            "admin:codepulse_random_competition",
             "admin:codepulse_create_admin",
         ]
         for name in names:
@@ -166,19 +167,78 @@ class AdminCenterTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Enter at least one email address.")
 
-    @patch("apps.competition.battles.choose_problem", return_value=[PROBLEM])
-    def test_random_battle_view_starts_a_running_battle(self, _choose):
-        first = make_user("randombattleone", verified=True)
-        second = make_user("randombattletwo", verified=True)
+    @patch("apps.competition.tournaments.choose_problem", return_value=[PROBLEM])
+    def test_random_competition_view_creates_elimination_bracket(self, _choose):
+        players = [make_user(f"randomelemination{i}", verified=True) for i in range(4)]
         response = self.client.post(
-            reverse("admin:codepulse_random_battle"),
-            {"player1": first.pk, "player2": second.pk},
+            reverse("admin:codepulse_random_competition"),
+            {
+                "format": "elimination",
+                "player_count": 4,
+                "players": [player.pk for player in players],
+                "rounds": 3,
+                "round_minutes": 45,
+            },
         )
         self.assertEqual(response.status_code, 302)
-        battle = Battle.objects.get()
-        self.assertEqual(battle.status, Battle.Status.RUNNING)
-        self.assertEqual({battle.player1_id, battle.player2_id}, {first.pk, second.pk})
-        self.assertEqual(battle.problem_external_id, "1000A")
+        tournament = Tournament.objects.get(format=Tournament.Format.ELIMINATION)
+        self.assertEqual(tournament.status, Tournament.Status.KNOCKOUT)
+        self.assertEqual(tournament.registrations.count(), 4)
+        first_round = list(tournament.matches.filter(round=1))
+        self.assertEqual(len(first_round), 2)
+        ids = {match.player1_id for match in first_round} | {match.player2_id for match in first_round}
+        self.assertEqual(ids, {player.pk for player in players})
+        self.assertTrue(all(match.problem_external_id == "1000A" for match in first_round))
+
+    @patch("apps.competition.tournaments.choose_problem", return_value=[PROBLEM])
+    def test_random_competition_view_creates_ranked_rounds(self, _choose):
+        players = [make_user(f"randomranked{i}", verified=True) for i in range(4)]
+        response = self.client.post(
+            reverse("admin:codepulse_random_competition"),
+            {
+                "format": "ranked",
+                "player_count": 4,
+                "players": [player.pk for player in players],
+                "rounds": 3,
+                "round_minutes": 30,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        tournament = Tournament.objects.get(format=Tournament.Format.RANKED)
+        self.assertEqual(tournament.status, Tournament.Status.QUALIFICATION)
+        self.assertEqual(tournament.qualification_rounds, 3)
+        self.assertEqual(tournament.registrations.count(), 4)
+        self.assertEqual(tournament.matches.filter(round=1, status="running").count(), 2)
+
+    @patch("apps.competition.tournaments.choose_problem", return_value=[PROBLEM])
+    @patch("apps.competition.tournaments.accepted_at", return_value=timezone.now())
+    def test_ranked_competition_gives_every_player_rating_by_rank(self, _accepted, _choose):
+        players = [make_user(f"rankedrating{i}", verified=True) for i in range(4)]
+        tournament = tournament_service.create_random_competition(
+            created_by=self.admin,
+            format=Tournament.Format.RANKED,
+            players=players,
+            rounds=3,
+            round_minutes=30,
+        )
+        for _ in range(3):
+            tournament.refresh_from_db()
+            if tournament.status == Tournament.Status.FINISHED:
+                break
+            tournament_service.close_round(tournament)
+        tournament.refresh_from_db()
+        self.assertEqual(tournament.status, Tournament.Status.FINISHED)
+        registrations = list(tournament.registrations.order_by("final_rank"))
+        self.assertEqual([row.final_rank for row in registrations], [1, 2, 3, 4])
+        self.assertEqual([row.rating_delta for row in registrations], [32, 11, -11, -32])
+        self.assertEqual(sum(row.rating_delta for row in registrations), 0)
+        profiles = {row.user_id: CompetitiveProfile.objects.get(user_id=row.user_id) for row in registrations}
+        self.assertEqual(profiles[registrations[0].user_id].rating, 1232)
+        self.assertEqual(profiles[registrations[-1].user_id].rating, 1168)
+        self.assertEqual(profiles[registrations[0].user_id].wins, registrations[0].wins)
+        # Running a second close on a finished event must not add rating again.
+        tournament.refresh_from_db()
+        self.assertEqual(profiles[registrations[0].user_id].rating, 1232)
 
     def test_user_admin_shows_verified_status_and_bans_with_token_revoke(self):
         verified = make_user("verifieduser", verified=True)

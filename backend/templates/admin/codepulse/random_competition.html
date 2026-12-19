@@ -1,0 +1,95 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
+
+{% block content_title %}<h1>Start random competition</h1>{% endblock %}
+
+{% block content %}
+<div class="cp-tool-layout">
+  <div class="cp-panel cp-form-card">
+    <p class="cp-lead">Start a random competition now. Players must have a verified Codeforces account. Leave the player list blank to pick random verified players.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="cp-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <fieldset class="cp-fieldset">
+        <legend>Competition type</legend>
+        <div class="cp-field">
+          <div class="cp-radio-field">
+            {% for radio in form.format %}
+              <label class="cp-radio-option" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
+            {% endfor %}
+          </div>
+          {% for error in form.format.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="cp-fieldset">
+        <legend>Players</legend>
+        <p class="cp-muted">{{ eligible_players }} verified player(s) available in total. Players already in an active competition are skipped when picking at random.</p>
+        <div class="cp-field">
+          {{ form.player_count.label_tag }} {{ form.player_count }}
+          <small class="cp-help">{{ form.player_count.help_text }}</small>
+          {% for error in form.player_count.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="cp-field">
+          {{ form.players.label_tag }} {{ form.players }}
+          <small class="cp-help">{{ form.players.help_text }}</small>
+          {% for error in form.players.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="cp-fieldset">
+        <legend>Timing</legend>
+        <div class="cp-field">
+          {{ form.rounds.label_tag }} {{ form.rounds }}
+          <small class="cp-help">{{ form.rounds.help_text }}</small>
+          {% for error in form.rounds.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="cp-field">
+          {{ form.round_minutes.label_tag }} {{ form.round_minutes }}
+          {% for error in form.round_minutes.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+      </fieldset>
+      <div class="cp-form-actions">
+        <button class="cp-btn cp-btn-primary" type="submit">Start competition now</button>
+        <a class="cp-btn" href="{% url 'admin:competition_tournament_changelist' %}">View all competitions</a>
+      </div>
+    </form>
+  </div>
+
+  <aside class="cp-panel cp-help-card">
+    <h2>Competition types</h2>
+    <ul class="cp-help-list">
+      <li><strong>Elimination:</strong> each player plays one opponent in each round. The loser is removed. The winner advances until one champion stays.</li>
+      <li><strong>Ranked:</strong> all players stay and play each round. At the end, every player gets a competitive rating change by final rank. First place gains the most; last place loses the most.</li>
+      <li>Results come from real accepted Codeforces submissions. Players click “Check my result” on the tournament page.</li>
+      <li>For ranked events, close each round after all matches finish to create the next round. The last round finishes the event and updates all ratings.</li>
+    </ul>
+
+    <h2>Recent random competitions</h2>
+    {% if not recent_competitions %}
+      <p class="cp-empty">No random competitions yet.</p>
+    {% else %}
+      <ul class="cp-team-list">
+        {% for tournament in recent_competitions %}
+          <li>
+            <div class="cp-team-copy">
+              <strong>{{ tournament.name }}</strong>
+              <small>{{ tournament.get_format_display }} · {{ tournament.get_status_display }} · Round {{ tournament.current_round }}</small>
+            </div>
+            <span class="cp-badge {% if tournament.format == 'ranked' %}cp-badge-admin{% else %}cp-badge-owner{% endif %}">{{ tournament.get_format_display }}</span>
+            <a class="cp-btn" href="{% url 'admin:competition_tournament_change' tournament.pk %}">Open</a>
+            {% if tournament.format == 'ranked' and tournament.status == 'qualification' %}
+              <form method="post" style="margin:0">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="close_round">
+                <input type="hidden" name="tournament_id" value="{{ tournament.pk }}">
+                <button class="cp-btn cp-btn-primary" type="submit">Close round</button>
+              </form>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

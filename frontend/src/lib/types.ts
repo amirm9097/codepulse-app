@@ -500,6 +500,7 @@ export type TournamentSummary = {
   name: string;
   slug: string;
   description: string;
+  format: "standard" | "elimination" | "ranked";
   status: string;
   max_players: number;
   qualification_rounds: number;
@@ -540,13 +541,24 @@ export type Standing = {
   draws: number;
   buchholz: number;
   rank: number;
+  rating_delta: number;
+  final_rank: number | null;
 };
 
 export type TournamentDetail = {
   tournament: TournamentSummary;
   standings: Standing[];
   matches: TournamentMatch[];
-  my_registration: { status: string; points: number; wins: number; losses: number; draws: number; seed: number } | null;
+  my_registration: {
+    status: string;
+    points: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    seed: number;
+    final_rank: number | null;
+    rating_delta: number;
+  } | null;
   trophies: Trophy[];
 };
 

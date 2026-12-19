@@ -75,12 +75,18 @@ export default function TournamentDetailPage() {
       <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <Badge tone={tournament.status === "registration" ? "green" : tournament.status === "finished" ? "gray" : "amber"}>
-            {t(`tournaments.status.${tournament.status}`)}
+            {tournament.format === "ranked" && tournament.status === "qualification"
+              ? t("tournaments.status.ranked")
+              : t(`tournaments.status.${tournament.status}`)}
           </Badge>
           <h1 className="page-title mt-2">{tournament.name}</h1>
           <p className="text2 mt-1.5 max-w-2xl text-sm">{tournament.description}</p>
           <p className="muted mt-2 text-[10px]">
-            {formatDateTime(tournament.starts_at, language)} · {tournament.qualification_rounds}× {t("tournaments.stage.qualification")} · {tournament.qualifiers} {t("tournaments.stage.knockout")}
+            {formatDateTime(tournament.starts_at, language)} · {tournament.format === "elimination"
+              ? t("tournaments.format.eliminationMeta")
+              : tournament.format === "ranked"
+                ? t("tournaments.format.rankedMeta", { rounds: tournament.qualification_rounds })
+                : `${tournament.qualification_rounds}× ${t("tournaments.stage.qualification")} · ${tournament.qualifiers} ${t("tournaments.stage.knockout")}`}
           </p>
         </div>
         {tournament.status === "registration" && (
@@ -119,6 +125,7 @@ export default function TournamentDetailPage() {
                 <th>{t("tournaments.points")}</th>
                 <th>W/L/D</th>
                 <th>{t("tournaments.buchholz")}</th>
+                {tournament.format === "ranked" && <th>{t("tournaments.ratingChange")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -129,6 +136,25 @@ export default function TournamentDetailPage() {
                   <td className="text-xs font-semibold">{formatNumber(row.points, language)}</td>
                   <td className="text-xs">{row.wins}/{row.losses}/{row.draws}</td>
                   <td className="text-xs">{formatNumber(row.buchholz, language)}</td>
+                  {tournament.format === "ranked" && (
+                    <td
+                      className="font-mono text-[11px] font-semibold"
+                      style={{
+                        color:
+                          tournament.status !== "finished"
+                            ? "var(--muted)"
+                            : row.rating_delta > 0
+                              ? "var(--accent)"
+                              : row.rating_delta < 0
+                                ? "var(--error)"
+                                : "var(--muted)",
+                      }}
+                    >
+                      {tournament.status !== "finished"
+                        ? "—"
+                        : `${row.rating_delta > 0 ? "+" : ""}${row.rating_delta}`}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -58,6 +58,24 @@ def apply_battle_result(player1, player2, winner):
     return delta1, delta2
 
 
+def apply_ranked_result(user, delta, *, wins=0, losses=0, draws=0):
+    """Apply a final rank rating change to one player and return the real change."""
+    from django.db import transaction
+
+    with transaction.atomic():
+        profile, _ = CompetitiveProfile.objects.select_for_update().get_or_create(
+            user=user, defaults={"rating": 1200, "peak_rating": 1200}
+        )
+        before = profile.rating
+        profile.rating = max(MIN_RATING, before + delta)
+        profile.peak_rating = max(profile.peak_rating, profile.rating)
+        profile.wins += wins
+        profile.losses += losses
+        profile.draws += draws
+        profile.save(update_fields=["rating", "peak_rating", "wins", "losses", "draws", "updated_at"])
+        return profile.rating - before
+
+
 def apply_team_result(winner_team, loser_team):
     """A small, explicit team result change. Documented in the API response."""
     if winner_team is None or loser_team is None:

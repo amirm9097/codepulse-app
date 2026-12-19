@@ -62,11 +62,11 @@ class TournamentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Tournament
         fields = (
-            "id", "name", "slug", "description", "status", "max_players", "qualification_rounds",
+            "id", "name", "slug", "description", "format", "status", "max_players", "qualification_rounds",
             "qualifiers", "round_minutes", "registration_deadline", "starts_at", "current_round",
             "registered", "created_at",
         )
-        read_only_fields = ("id", "slug", "status", "current_round", "created_at", "registered")
+        read_only_fields = ("id", "slug", "format", "status", "current_round", "created_at", "registered")
 
     def get_registered(self, obj):
         request = self.context.get("request")

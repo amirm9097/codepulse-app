@@ -140,28 +140,58 @@ class CreateAdminForm(forms.Form):
         )
 
 
-class RandomBattleForm(forms.Form):
-    player1 = forms.ModelChoiceField(
-        queryset=User.objects.none(), required=False,
-        label="Player 1 (optional)",
-        help_text="Leave both players blank to pick two random verified players.",
+class RandomCompetitionForm(forms.Form):
+    FORMAT_CHOICES = [
+        ("elimination", "Elimination — each player plays one opponent; the loser is removed"),
+        ("ranked", "Ranked — all players play each round and get a rating by final rank"),
+    ]
+
+    format = forms.ChoiceField(
+        choices=FORMAT_CHOICES,
+        initial="elimination",
+        widget=forms.RadioSelect,
+        label="Competition type",
     )
-    player2 = forms.ModelChoiceField(
-        queryset=User.objects.none(), required=False,
-        label="Player 2 (optional)",
+    player_count = forms.IntegerField(
+        min_value=2,
+        max_value=16,
+        initial=4,
+        label="Random players",
+        help_text="Number of random verified players to pick when no players are selected below.",
+    )
+    players = forms.ModelMultipleChoiceField(
+        queryset=User.objects.none(),
+        required=False,
+        label="Choose players (optional)",
+        help_text="Leave blank to pick random verified players. If you choose players, the random player count is ignored.",
+        widget=forms.SelectMultiple(attrs={"size": 6}),
+    )
+    rounds = forms.IntegerField(
+        min_value=1,
+        max_value=7,
+        initial=3,
+        required=False,
+        label="Rounds (ranked only)",
+        help_text="Each player plays one match per round if an opponent is available. Maximum is players minus one.",
+    )
+    round_minutes = forms.IntegerField(
+        min_value=15,
+        max_value=120,
+        initial=45,
+        label="Minutes per round",
     )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         players = eligible_verified_users()
         queryset = User.objects.filter(pk__in=[player.pk for player in players]).order_by("username")
-        self.fields["player1"].queryset = queryset
-        self.fields["player2"].queryset = queryset
+        self.fields["players"].queryset = queryset
 
     def clean(self):
         cleaned = super().clean()
-        if bool(cleaned.get("player1")) != bool(cleaned.get("player2")):
-            raise ValidationError("Choose both players, or leave both blank for a random battle.")
-        if cleaned.get("player1") and cleaned.get("player1") == cleaned.get("player2"):
-            raise ValidationError("Choose two different players.")
+        selected = cleaned.get("players")
+        if selected is not None and selected and len(selected) < 2:
+            self.add_error("players", "Choose at least two players, or leave blank for random players.")
+        if not cleaned.get("rounds"):
+            cleaned["rounds"] = 3
         return cleaned

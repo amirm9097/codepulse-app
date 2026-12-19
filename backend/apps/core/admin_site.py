@@ -5,13 +5,14 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
 from django.http import HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path
 
-from apps.competition import battles as battle_service
+from apps.competition import tournaments as tournament_service
+from apps.competition.battles import eligible_verified_users
 from apps.competition.judging import JudgingError
 
-from .admin_forms import CreateAdminForm, CustomEmailForm, RandomBattleForm
+from .admin_forms import CreateAdminForm, CustomEmailForm, RandomCompetitionForm
 
 # Password guessing protection for the admin sign-in page.
 MAX_FAILED_ATTEMPTS = 5
@@ -73,9 +74,9 @@ class SecureAdminSite(AdminSite):
                 name="codepulse_email",
             ),
             path(
-                "codepulse/random-battle/",
-                self.admin_view(self.random_battle_view),
-                name="codepulse_random_battle",
+                "codepulse/random-competition/",
+                self.admin_view(self.random_competition_view),
+                name="codepulse_random_competition",
             ),
             path(
                 "codepulse/create-admin/",
@@ -197,30 +198,67 @@ class SecureAdminSite(AdminSite):
             self._context(request, "Create admin", form, cp_admins=admins),
         )
 
-    def random_battle_view(self, request):
-        form = RandomBattleForm(request.POST or None)
-        if request.method == "POST" and form.is_valid():
+    def random_competition_view(self, request):
+        from apps.competition.models import Tournament
+
+        if request.method == "POST" and request.POST.get("action") == "close_round":
+            tournament = get_object_or_404(
+                Tournament,
+                pk=request.POST.get("tournament_id"),
+                format=Tournament.Format.RANKED,
+            )
             try:
-                battle = battle_service.start_random_battle(
-                    form.cleaned_data.get("player1"), form.cleaned_data.get("player2")
-                )
-            except battle_service.BattleError as exc:
+                tournament_service.close_round(tournament)
+            except tournament_service.TournamentError as exc:
                 messages.error(request, str(exc))
             except JudgingError as exc:
                 messages.error(request, str(exc))
             else:
-                messages.success(
-                    request,
-                    f"Battle #{battle.pk} started: {battle.player1} vs {battle.player2} — {battle.problem_title}.",
+                tournament.refresh_from_db()
+                if tournament.status == Tournament.Status.FINISHED:
+                    messages.success(
+                        request,
+                        "Ranked competition finished. Every player got a rating change by final rank.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"Round closed. Round {tournament.current_round} is ready.",
+                    )
+            return redirect("admin:codepulse_random_competition")
+
+        form = RandomCompetitionForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            try:
+                tournament = tournament_service.create_random_competition(
+                    created_by=request.user,
+                    format=form.cleaned_data["format"],
+                    player_count=form.cleaned_data.get("player_count"),
+                    rounds=form.cleaned_data.get("rounds") or 3,
+                    round_minutes=form.cleaned_data.get("round_minutes") or 45,
+                    players=form.cleaned_data.get("players") or None,
                 )
-                return redirect("admin:competition_battle_change", battle.pk)
+            except tournament_service.TournamentError as exc:
+                messages.error(request, str(exc))
+            except JudgingError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"Random competition started: {tournament.name}.")
+                return redirect("admin:competition_tournament_change", tournament.pk)
+
+        recent = list(
+            Tournament.objects.filter(
+                format__in=[Tournament.Format.ELIMINATION, Tournament.Format.RANKED]
+            ).order_by("-created_at")[:8]
+        )
         return render(
             request,
-            "admin/codepulse/random_battle.html",
+            "admin/codepulse/random_competition.html",
             self._context(
                 request,
-                "Start random battle",
+                "Start random competition",
                 form,
-                eligible_players=len(battle_service.eligible_verified_users()),
+                eligible_players=len(eligible_verified_users()),
+                recent_competitions=recent,
             ),
         )
