@@ -26,25 +26,26 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { formatNumber } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { useModules } from "@/lib/modules";
 import { cn, initials } from "@/lib/utils";
 
-export const NAV_ITEMS = [
-  { href: "/dashboard", key: "nav.overview", icon: Activity, group: "workspace" },
-  { href: "/daily", key: "nav.daily", icon: Target, group: "workspace" },
-  { href: "/problems", key: "nav.problems", icon: Layers, group: "workspace" },
-  { href: "/contests", key: "nav.contests", icon: CalendarClock, group: "workspace" },
-  { href: "/battles", key: "nav.battles", icon: Zap, group: "compete" },
-  { href: "/tournaments", key: "nav.tournaments", icon: Swords, group: "compete" },
-  { href: "/leaderboard", key: "nav.leaderboard", icon: Trophy, group: "compete" },
-  { href: "/teams", key: "nav.teams", icon: UsersRound, group: "compete" },
-  { href: "/friends", key: "nav.friends", icon: UserCheck, group: "insights" },
-  { href: "/analytics", key: "nav.analytics", icon: BarChart3, group: "insights" },
-  { href: "/learning", key: "nav.learning", icon: BookOpen, group: "insights" },
-  { href: "/recaps", key: "nav.recaps", icon: CalendarClock, group: "insights" },
-  { href: "/goals", key: "nav.goals", icon: Goal, group: "insights" },
-  { href: "/reviews", key: "nav.reviews", icon: ListChecks, group: "insights" },
-  { href: "/groups", key: "nav.groups", icon: Users, group: "insights" },
-  { href: "/integrations", key: "nav.integrations", icon: Plug, group: "account" },
+export const NAV_ITEMS: { href: string; key: string; icon: typeof Activity; group: string; module?: string }[] = [
+  { href: "/dashboard", key: "nav.overview", icon: Activity, group: "workspace", module: "dashboard" },
+  { href: "/daily", key: "nav.daily", icon: Target, group: "workspace", module: "daily" },
+  { href: "/problems", key: "nav.problems", icon: Layers, group: "workspace", module: "problems" },
+  { href: "/contests", key: "nav.contests", icon: CalendarClock, group: "workspace", module: "contests" },
+  { href: "/battles", key: "nav.battles", icon: Zap, group: "compete", module: "battles" },
+  { href: "/tournaments", key: "nav.tournaments", icon: Swords, group: "compete", module: "tournaments" },
+  { href: "/leaderboard", key: "nav.leaderboard", icon: Trophy, group: "compete", module: "leaderboard" },
+  { href: "/teams", key: "nav.teams", icon: UsersRound, group: "compete", module: "teams" },
+  { href: "/friends", key: "nav.friends", icon: UserCheck, group: "insights", module: "friends" },
+  { href: "/analytics", key: "nav.analytics", icon: BarChart3, group: "insights", module: "analytics" },
+  { href: "/learning", key: "nav.learning", icon: BookOpen, group: "insights", module: "learning" },
+  { href: "/recaps", key: "nav.recaps", icon: CalendarClock, group: "insights", module: "recaps" },
+  { href: "/goals", key: "nav.goals", icon: Goal, group: "insights", module: "goals" },
+  { href: "/reviews", key: "nav.reviews", icon: ListChecks, group: "insights", module: "reviews" },
+  { href: "/groups", key: "nav.groups", icon: Users, group: "insights", module: "groups" },
+  { href: "/integrations", key: "nav.integrations", icon: Plug, group: "account", module: "integrations" },
   { href: "/settings", key: "nav.settings", icon: Settings, group: "account" },
 ];
 
@@ -52,6 +53,7 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   const pathname = usePathname();
   const { t, language } = useI18n();
   const { user } = useAuth();
+  const { isEnabled, defaultRoute } = useModules();
 
   const groups: { id: string; label: string }[] = [
     { id: "workspace", label: "nav.workspace" },
@@ -63,7 +65,7 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   return (
     <div className="flex h-full flex-col">
       <div className={cn("flex h-16 items-center border-b px-4", collapsed && "justify-center px-2")} style={{ borderColor: "var(--line)" }}>
-        <Link href="/dashboard" className="flex items-center gap-2.5" onClick={onNavigate}>
+        <Link href={defaultRoute} className="flex items-center gap-2.5" onClick={onNavigate}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.svg" alt="" className="h-9 w-9 shrink-0 rounded-xl" width={36} height={36} />
           {!collapsed && (
@@ -73,28 +75,32 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
       </div>
 
       <nav className="scroll-thin flex-1 overflow-y-auto px-2.5 py-5">
-        {groups.map((group) => (
-          <div key={group.id} className="mb-5">
-            {!collapsed && <p className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">{t(group.label)}</p>}
-            <div className="space-y-0.5">
-              {NAV_ITEMS.filter((item) => item.group === group.id).map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={onNavigate}
-                    title={collapsed ? t(item.key) : undefined}
-                    className={cn("nav-link", active && "active", collapsed && "justify-center px-0")}
-                  >
-                    <item.icon size={16} strokeWidth={1.8} className="shrink-0" />
-                    {!collapsed && <span className="truncate">{t(item.key)}</span>}
-                  </Link>
-                );
-              })}
+        {groups.map((group) => {
+          const items = NAV_ITEMS.filter((item) => item.group === group.id && isEnabled(item.module));
+          if (items.length === 0) return null;
+          return (
+            <div key={group.id} className="mb-5">
+              {!collapsed && <p className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">{t(group.label)}</p>}
+              <div className="space-y-0.5">
+                {items.map((item) => {
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      title={collapsed ? t(item.key) : undefined}
+                      className={cn("nav-link", active && "active", collapsed && "justify-center px-0")}
+                    >
+                      <item.icon size={16} strokeWidth={1.8} className="shrink-0" />
+                      {!collapsed && <span className="truncate">{t(item.key)}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
       </nav>
 

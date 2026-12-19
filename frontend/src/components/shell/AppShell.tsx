@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useModules } from "@/lib/modules";
 import { THEME_STORAGE_KEY, useTheme } from "@/lib/theme";
 import { runAutoSync } from "@/lib/autoSync";
 import { DesktopSidebar, MobileSidebar } from "./Sidebar";
@@ -21,6 +22,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { user } = useAuth();
+  const { isEnabled } = useModules();
   const { setLanguage } = useI18n();
   const { setTheme } = useTheme();
   const synced = useRef(false);
@@ -35,8 +37,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     setLanguage(user.profile.preferred_language);
     // A theme chosen on this device wins over the account default.
     if (!localStorage.getItem(THEME_STORAGE_KEY)) setTheme(user.profile.theme);
-    void runAutoSync();
-  }, [user, setLanguage, setTheme]);
+    if (isEnabled("integrations")) void runAutoSync();
+  }, [user, isEnabled, setLanguage, setTheme]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {

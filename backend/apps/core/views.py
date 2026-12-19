@@ -7,6 +7,7 @@ from apps.contests.models import Contest
 from apps.goals.models import Goal
 from apps.problems.models import Problem
 
+from .modules import get_module_states, is_module_enabled
 from .services.analytics import analytics, overview
 from .services.plan import daily_plan
 from .services.recap_cards import render_recap_card
@@ -75,6 +76,16 @@ class RecapCardView(APIView):
         return response
 
 
+class SiteModulesView(APIView):
+    """Public list of website sections and their on/off state."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({"modules": get_module_states()})
+
+
 class SearchView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -82,9 +93,21 @@ class SearchView(APIView):
         query = (request.query_params.get("q") or "").strip()
         if len(query) < 2:
             return Response({"query": query, "problems": [], "goals": [], "contests": []})
-        problems = Problem.objects.filter(user=request.user, title__icontains=query)[:5]
-        goals = Goal.objects.filter(user=request.user, title__icontains=query)[:5]
-        contests = Contest.objects.filter(user=request.user, name__icontains=query)[:5]
+        problems = (
+            Problem.objects.filter(user=request.user, title__icontains=query)[:5]
+            if is_module_enabled("problems")
+            else []
+        )
+        goals = (
+            Goal.objects.filter(user=request.user, title__icontains=query)[:5]
+            if is_module_enabled("goals")
+            else []
+        )
+        contests = (
+            Contest.objects.filter(user=request.user, name__icontains=query)[:5]
+            if is_module_enabled("contests")
+            else []
+        )
         return Response({
             "query": query,
             "problems": [

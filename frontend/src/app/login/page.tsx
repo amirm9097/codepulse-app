@@ -7,10 +7,12 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthError, AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useModules } from "@/lib/modules";
 
 export default function LoginPage() {
   const { t } = useI18n();
   const { user, login } = useAuth();
+  const { loading: modulesLoading, defaultRoute } = useModules();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,8 +22,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace("/dashboard");
-  }, [user, router]);
+    if (user && !modulesLoading) router.replace(defaultRoute);
+  }, [user, modulesLoading, defaultRoute, router]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -36,7 +38,7 @@ export default function LoginPage() {
     setError("");
     try {
       await login(email.trim().toLowerCase(), password);
-      router.replace("/dashboard");
+      router.replace(defaultRoute);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errors.generic"));
     } finally {

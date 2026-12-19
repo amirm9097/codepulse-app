@@ -53,6 +53,7 @@ from apps.core.views import (
     RecapHistoryView,
     RecapView,
     SearchView,
+    SiteModulesView,
 )
 from apps.daily.views import DailyStageActionView, DailyView
 from apps.friends.views import (
@@ -88,6 +89,7 @@ router.register("groups", GroupViewSet, basename="group")
 
 urlpatterns = [
     path(f"{settings.ADMIN_URL_PATH.strip('/') or 'admin'}/", admin.site.urls),
+    path("api/modules/", SiteModulesView.as_view(), name="site-modules"),
     path("api/token/", CodepulseTokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("api/auth/register/", RegisterView.as_view(), name="register"),

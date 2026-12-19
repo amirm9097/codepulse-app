@@ -4,11 +4,13 @@ Both players must have a verified Codeforces account. A win is decided by the
 earliest accepted Codeforces submission for the assigned problem after the
 server-side start time. The frontend cannot report a result.
 """
+import secrets
 from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
+from apps.integrations.models import PlatformAccount
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
 
@@ -343,3 +345,74 @@ def leave_queue(user):
         user=user, status=MatchmakingTicket.Status.WAITING
     ).update(status=MatchmakingTicket.Status.CANCELLED)
     return updated
+
+
+def eligible_verified_users():
+    """Active players with a verified Codeforces handle."""
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    accounts = PlatformAccount.objects.filter(
+        platform=PlatformAccount.Platform.CODEFORCES
+    ).select_related("user")
+    user_ids = {
+        account.user_id for account in accounts
+        if account.is_verified and account.user.is_active
+    }
+    return list(User.objects.filter(pk__in=user_ids, is_active=True).order_by("pk"))
+
+
+def start_random_battle(player1=None, player2=None):
+    """Start a real matchmaking battle now, with random or chosen players."""
+    expire_stale()
+    if (player1 is None) != (player2 is None):
+        raise BattleError("Choose both players, or leave both blank for random players.")
+    if player1 is not None and player2 is not None:
+        if player1.pk == player2.pk:
+            raise BattleError("Choose two different players.")
+        players = [player1, player2]
+    else:
+        candidates = [
+            user for user in eligible_verified_users() if not active_battle_for(user)
+        ]
+        if len(candidates) < 2:
+            raise BattleError(
+                "At least two active verified Codeforces players without an active battle are required."
+            )
+        players = secrets.SystemRandom().sample(candidates, 2)
+    for user in players:
+        if not user.is_active:
+            raise BattleError("Both players must be active.")
+        if not verified_handle(user):
+            raise BattleError("Both players need a verified Codeforces account.")
+        if active_battle_for(user):
+            raise BattleError("One of the players already has an active battle.")
+    player1, player2 = players
+    excluded = solved_ids(player1) | solved_ids(player2)
+    problem = _battle_problem(player1, player2, exclude=excluded)
+    now = timezone.now()
+    battle = Battle.objects.create(
+        player1=player1,
+        player2=player2,
+        kind=Battle.Kind.MATCHMAKING,
+        status=Battle.Status.RUNNING,
+        problem_external_id=problem["external_id"],
+        problem_title=problem["title"],
+        problem_url=problem["url"],
+        problem_rating=problem["rating"],
+        problem_topics=problem["topics"],
+        accepted_at=now,
+        ready1_at=now,
+        ready2_at=now,
+        started_at=now,
+        ends_at=now + timedelta(minutes=MATCH_MINUTES),
+    )
+    for player in (player1, player2):
+        notify(
+            player,
+            "Battle started by admin",
+            f"Problem: {battle.problem_title}. You have {MATCH_MINUTES} minutes.",
+            kind=Notification.Kind.CONTEST,
+            url="/battles",
+        )
+    return battle

@@ -26,6 +26,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { ApiError, api, downloadExport, logout as clearSession } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useModules } from "@/lib/modules";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useApiResource } from "@/lib/useApi";
@@ -39,6 +40,7 @@ type Tab = (typeof TABS)[number];
 export default function SettingsPage() {
   const { t, language, setLanguage } = useI18n();
   const { user, saveProfile, uploadAvatar, deleteAvatar, setUser } = useAuth();
+  const { isEnabled } = useModules();
   const { setTheme } = useTheme();
   const { toast } = useToast();
   const router = useRouter();
@@ -53,7 +55,7 @@ export default function SettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [origin, setOrigin] = useState("");
-  const accounts = useApiResource<Page<Integration>>("/integrations/?page_size=20");
+  const accounts = useApiResource<Page<Integration>>(isEnabled("integrations") ? "/integrations/?page_size=20" : null);
 
   useEffect(() => {
     if (user) setForm(user.profile);
@@ -177,9 +179,11 @@ export default function SettingsPage() {
           <h1 className="page-title mt-2">{t("settings.title")}</h1>
           <p className="text2 mt-1.5 max-w-2xl text-sm">{t("settings.subtitle")}</p>
         </div>
-        <Link href="/integrations" className="btn btn-outline">
-          {t("settings.managePlatforms")} <ChevronRight size={14} className="rtl-flip" />
-        </Link>
+        {isEnabled("integrations") && (
+          <Link href="/integrations" className="btn btn-outline">
+            {t("settings.managePlatforms")} <ChevronRight size={14} className="rtl-flip" />
+          </Link>
+        )}
       </div>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[200px_1fr]">
@@ -326,7 +330,7 @@ export default function SettingsPage() {
                 {toggleRow(t("settings.notificationContests"), t("settings.notificationContestsSub"), Boolean(form.notify_contests), (value) => void updatePreference({ notify_contests: value }))}
                 {toggleRow(t("settings.notificationEmail"), t("settings.notificationEmailSub"), Boolean(form.notify_email), (value) => void updatePreference({ notify_email: value }))}
               </div>
-              <NotificationPreferencesCard />
+              {isEnabled("notifications") && <NotificationPreferencesCard />}
             </div>
           )}
 
@@ -419,20 +423,22 @@ export default function SettingsPage() {
                   <Download size={14} /> {t("settings.downloadData")}
                 </button>
               </div>
-              <div className="card p-5">
-                <h2 className="section-title">{t("settings.connectedAccounts")}</h2>
-                <div className="mt-3 space-y-2">
-                  {(accounts.data?.results ?? []).length === 0 && <p className="muted text-xs">{t("settings.noConnectedAccounts")}</p>}
-                  {accounts.data?.results.map((account) => (
-                    <div key={account.id} className="surface-inset flex items-center justify-between gap-3 p-3 text-xs">
-                      <span className="font-medium">{account.platform_label}</span>
-                      <span className="muted">{account.handle}</span>
-                      <Badge tone={account.status === "connected" ? "green" : account.status === "error" ? "red" : "amber"}>{t(`integrations.status.${account.status}`)}</Badge>
-                    </div>
-                  ))}
+              {isEnabled("integrations") && (
+                <div className="card p-5">
+                  <h2 className="section-title">{t("settings.connectedAccounts")}</h2>
+                  <div className="mt-3 space-y-2">
+                    {(accounts.data?.results ?? []).length === 0 && <p className="muted text-xs">{t("settings.noConnectedAccounts")}</p>}
+                    {accounts.data?.results.map((account) => (
+                      <div key={account.id} className="surface-inset flex items-center justify-between gap-3 p-3 text-xs">
+                        <span className="font-medium">{account.platform_label}</span>
+                        <span className="muted">{account.handle}</span>
+                        <Badge tone={account.status === "connected" ? "green" : account.status === "error" ? "red" : "amber"}>{t(`integrations.status.${account.status}`)}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                  <Link href="/integrations" className="link-green mt-3 inline-block text-[11px]">{t("settings.managePlatforms")}</Link>
                 </div>
-                <Link href="/integrations" className="link-green mt-3 inline-block text-[11px]">{t("settings.managePlatforms")}</Link>
-              </div>
+              )}
               <button
                 className="btn btn-ghost"
                 onClick={async () => { await clearSession(); setUser(null); router.replace("/login"); }}

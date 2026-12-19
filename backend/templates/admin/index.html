@@ -1,0 +1,108 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static log %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/dashboard.css' %}">
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} dashboard cp-dashboard{% endblock %}
+
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="cp-page-head">
+  <div>
+    <p class="cp-eyebrow">CODEPULSE / CONTROL CENTER</p>
+    <h1>Overview</h1>
+    <p class="cp-lead">Manage users, competitions, teams, contests, notifications, and security from one place.</p>
+  </div>
+  <div class="cp-head-actions">
+    <a class="cp-btn" href="{% url 'admin:codepulse_random_battle' %}">Start random battle</a>
+    <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_email' %}">Send email / notice</a>
+  </div>
+</div>
+
+<div class="cp-stats-grid">
+  <a class="cp-stat-card cp-stat-indigo" href="{% url 'admin:accounts_user_changelist' %}">
+    <span class="cp-stat-label">Total users</span>
+    <strong>{{ cp_stats.users }}</strong>
+    <span class="cp-stat-meta">{{ cp_stats.active_users }} active · {{ cp_stats.staff_users }} staff</span>
+  </a>
+  <a class="cp-stat-card cp-stat-green" href="{% url 'admin:accounts_user_changelist' %}?verified=yes">
+    <span class="cp-stat-label">Verified users</span>
+    <strong>{{ cp_stats.verified_users }}</strong>
+    <span class="cp-stat-meta">{{ cp_stats.pending_challenges }} pending challenge(s)</span>
+  </a>
+  <a class="cp-stat-card cp-stat-red" href="{% url 'admin:accounts_user_changelist' %}?is_active__exact=0">
+    <span class="cp-stat-label">Banned users</span>
+    <strong>{{ cp_stats.banned_users }}</strong>
+    <span class="cp-stat-meta">Sign-in disabled</span>
+  </a>
+  <a class="cp-stat-card cp-stat-amber" href="{% url 'admin:competition_battle_changelist' %}">
+    <span class="cp-stat-label">Running battles</span>
+    <strong>{{ cp_stats.running_battles }}</strong>
+    <span class="cp-stat-meta">Live 1v1 matches</span>
+  </a>
+  <a class="cp-stat-card cp-stat-blue" href="{% url 'admin:competition_tournament_changelist' %}">
+    <span class="cp-stat-label">Active tournaments</span>
+    <strong>{{ cp_stats.active_tournaments }}</strong>
+    <span class="cp-stat-meta">Registration, Swiss, or knockout</span>
+  </a>
+  <a class="cp-stat-card cp-stat-purple" href="{% url 'admin:competition_teamcompetition_changelist' %}">
+    <span class="cp-stat-label">Team competitions</span>
+    <strong>{{ cp_stats.active_team_competitions }}</strong>
+    <span class="cp-stat-meta">{{ cp_stats.teams }} team(s) · {{ cp_stats.groups }} group(s)</span>
+  </a>
+</div>
+
+<div class="cp-dashboard-grid">
+  <section class="cp-panel">
+    <div class="cp-panel-head">
+      <h2>Quick access</h2>
+      <span class="cp-muted">Common control panels</span>
+    </div>
+    <div class="cp-shortcut-grid">
+      <a class="cp-shortcut" href="{% url 'admin:accounts_user_changelist' %}"><strong>Users &amp; profiles</strong><span>Verify, edit profiles, ban or delete accounts</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:accounts_profile_changelist' %}"><strong>Profile settings</strong><span>Languages, themes, privacy, notifications</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:competition_competitionsetting_changelist' %}"><strong>Battle ratings</strong><span>Random battles and problem rating range</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:competition_tournament_changelist' %}"><strong>Tournaments</strong><span>Start random knockout, disqualify players</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:competition_teamcompetition_changelist' %}"><strong>Team competitions</strong><span>Start, verify submissions, finish now</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:contests_problembankentry_changelist' %}"><strong>Problem bank</strong><span>Own contest problems with Codeforces fallback</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:competition_team_changelist' %}"><strong>Teams &amp; groups</strong><span>Members, invitations, groups, teams</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:integrations_verificationchallenge_changelist' %}"><strong>Verification</strong><span>Platform accounts, handles, challenges</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:notifications_notification_changelist' %}"><strong>Notifications</strong><span>In-app notices and preferences</span></a>
+      <a class="cp-shortcut" href="{% url 'admin:token_blacklist_outstandingtoken_changelist' %}"><strong>Token security</strong><span>Outstanding and blacklisted tokens</span></a>
+    </div>
+  </section>
+
+  <section class="cp-panel">
+    <div class="cp-panel-head">
+      <h2>Recent actions</h2>
+      <span class="cp-muted">Latest admin changes</span>
+    </div>
+    {% get_admin_log 12 as admin_log for_user user %}
+    {% if not admin_log %}
+      <p class="cp-empty">No recent admin actions yet.</p>
+    {% else %}
+      <ul class="cp-action-list">
+        {% for entry in admin_log %}
+          <li>
+            <span class="cp-action-dot {% if entry.is_addition %}is-add{% elif entry.is_change %}is-change{% else %}is-delete{% endif %}"></span>
+            <div>
+              {% if entry.is_deletion or not entry.get_admin_url %}
+                <span>{{ entry.object_repr }}</span>
+              {% else %}
+                <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+              {% endif %}
+              <small>{% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% else %}Unknown content{% endif %} · {{ entry.action_time|timesince }} ago</small>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

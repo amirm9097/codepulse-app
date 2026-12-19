@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, LogOut, Menu, Moon, Search, Settings, Sun, UserRound } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useModules } from "@/lib/modules";
 import { useTheme } from "@/lib/theme";
 import { initials } from "@/lib/utils";
 import { NAV_ITEMS } from "./Sidebar";
@@ -18,6 +19,7 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
   const { t } = useI18n();
   const { resolved, toggle } = useTheme();
   const { user, logout } = useAuth();
+  const { isEnabled, defaultRoute } = useModules();
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -60,7 +62,7 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
             <Menu size={17} />
           </button>
           <nav className="hidden min-w-0 items-center gap-2 text-[12.5px] lg:flex" aria-label="Breadcrumb">
-            <Link href="/dashboard" className="hidden text-[var(--muted)] transition-colors hover:text-[var(--text)] xl:block">{t("app.name")}</Link>
+            <Link href={defaultRoute} className="hidden text-[var(--muted)] transition-colors hover:text-[var(--text)] xl:block">{t("app.name")}</Link>
             <span className="hidden text-[var(--line-strong)] xl:block">/</span>
             <span className="truncate font-medium">{current ? t(current.key) : t("app.name")}</span>
           </nav>
@@ -73,7 +75,7 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
           <button className="icon-btn h-10 w-10" onClick={toggle} aria-label={t("theme.toggle")}>
             {resolved === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          <NotificationCenter />
+          {isEnabled("notifications") && <NotificationCenter />}
           {user && (
             <div className="relative" ref={profileRef}>
               <button

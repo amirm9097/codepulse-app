@@ -1,0 +1,59 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:"CODEPULSE" }}{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+{% endblock %}
+
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/codepulse-admin.css' %}?v=10">
+{% endblock %}
+
+{% block branding %}
+  <div class="cp-brand-wrap">
+    {% if has_permission %}
+      <button type="button" class="cp-menu-toggle" aria-label="Open navigation" data-cp-menu-toggle>☰</button>
+    {% endif %}
+    <a class="cp-brand" href="{% url 'admin:index' %}">
+      <span class="cp-brand-mark" aria-hidden="true">C<span>P</span></span>
+      <span class="cp-brand-copy">
+        <strong>CODEPULSE</strong>
+        <small>Control Center</small>
+      </span>
+    </a>
+  </div>
+{% endblock %}
+
+{% block welcome-msg %}
+  {% if has_permission %}
+    <span class="cp-welcome">Signed in as <strong>{% firstof user.get_short_name user.get_username %}</strong></span>
+  {% endif %}
+{% endblock %}
+
+{% block userlinks %}
+  {% if has_permission %}
+    {% if user.has_usable_password %}
+      <a href="{% url 'admin:password_change' %}">Change password</a>
+    {% endif %}
+    <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+      {% csrf_token %}
+      <button type="submit">Log out</button>
+    </form>
+    {% include "admin/color_theme_toggle.html" %}
+  {% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
+
+{% block nav-sidebar %}
+  {% if has_permission %}
+    {% include "admin/_codepulse_sidebar.html" %}
+  {% endif %}
+{% endblock %}
+
+{% block extrabody %}
+  <script src="{% static 'admin/js/codepulse-admin.js' %}?v=2" defer></script>
+{% endblock %}

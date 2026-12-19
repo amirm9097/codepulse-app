@@ -1,6 +1,16 @@
+from django.conf import settings
+from django.contrib import admin, messages
 from django.contrib.admin import AdminSite
 from django.core.cache import cache
+from django.core.mail import send_mail
 from django.http import HttpResponse
+from django.shortcuts import redirect, render
+from django.urls import path
+
+from apps.competition import battles as battle_service
+from apps.competition.judging import JudgingError
+
+from .admin_forms import CustomEmailForm, RandomBattleForm
 
 # Password guessing protection for the admin sign-in page.
 MAX_FAILED_ATTEMPTS = 5
@@ -11,12 +21,22 @@ def client_ip(request):
     return (request.META.get("REMOTE_ADDR") or "unknown").strip()
 
 
+def _verified_user_ids():
+    from apps.integrations.models import PlatformAccount
+
+    return {
+        account.user_id
+        for account in PlatformAccount.objects.filter(platform=PlatformAccount.Platform.CODEFORCES)
+        if account.is_verified
+    }
+
+
 class SecureAdminSite(AdminSite):
     """Admin site for one owner: superusers only, with lockout on failed sign-ins."""
 
     site_header = "CODEPULSE Control Center"
     site_title = "CODEPULSE"
-    index_title = "Accounts and data"
+    index_title = "Overview"
 
     def has_permission(self, request):
         user = request.user
@@ -38,3 +58,138 @@ class SecureAdminSite(AdminSite):
             else:
                 cache.set(key, cache.get(key, 0) + 1, LOCKOUT_SECONDS)
         return response
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "codepulse/email/",
+                self.admin_view(self.custom_email_view),
+                name="codepulse_email",
+            ),
+            path(
+                "codepulse/random-battle/",
+                self.admin_view(self.random_battle_view),
+                name="codepulse_random_battle",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def index(self, request, extra_context=None):
+        from apps.accounts.models import User
+        from apps.competition.models import Battle, Team, TeamCompetition, Tournament
+        from apps.contests.models import ProblemBankEntry
+        from apps.groups.models import Group
+        from apps.integrations.models import VerificationChallenge
+        from apps.notifications.models import Notification
+
+        verified_ids = _verified_user_ids()
+        stats = {
+            "users": User.objects.count(),
+            "active_users": User.objects.filter(is_active=True).count(),
+            "verified_users": User.objects.filter(pk__in=verified_ids, is_active=True).count(),
+            "banned_users": User.objects.filter(is_active=False).count(),
+            "staff_users": User.objects.filter(is_staff=True, is_active=True).count(),
+            "groups": Group.objects.count(),
+            "teams": Team.objects.count(),
+            "running_battles": Battle.objects.filter(status=Battle.Status.RUNNING).count(),
+            "active_tournaments": Tournament.objects.exclude(
+                status__in=[Tournament.Status.FINISHED, Tournament.Status.CANCELLED]
+            ).count(),
+            "active_team_competitions": TeamCompetition.objects.filter(
+                status__in=[TeamCompetition.Status.REGISTRATION, TeamCompetition.Status.RUNNING]
+            ).count(),
+            "pending_challenges": VerificationChallenge.objects.filter(
+                state=VerificationChallenge.State.PENDING
+            ).count(),
+            "problem_bank": ProblemBankEntry.objects.filter(is_active=True).count(),
+            "unread_notifications": Notification.objects.filter(is_read=False).count(),
+        }
+        context = {**(extra_context or {}), "cp_stats": stats}
+        return super().index(request, extra_context=context)
+
+    def _context(self, request, title, form, **extra):
+        context = {
+            **self.each_context(request),
+            "title": title,
+            "form": form,
+        }
+        context.update(extra)
+        return context
+
+    def custom_email_view(self, request):
+        from apps.notifications.models import Notification
+
+        form = CustomEmailForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            users = form.get_users()
+            if not users:
+                messages.error(request, "No active users match these recipients.")
+                return redirect("admin:codepulse_email")
+            channels = set(form.cleaned_data["channels"])
+            subject = form.cleaned_data["subject"]
+            message = form.cleaned_data["message"]
+            sent = failed = 0
+            if "email" in channels:
+                for user in users:
+                    try:
+                        send_mail(
+                            subject,
+                            message,
+                            settings.DEFAULT_FROM_EMAIL,
+                            [user.email],
+                            fail_silently=False,
+                        )
+                        sent += 1
+                    except Exception:  # noqa: BLE001 - report a count, never log credentials
+                        failed += 1
+            notified = 0
+            if "notification" in channels:
+                Notification.objects.bulk_create([
+                    Notification(
+                        user=user,
+                        kind=Notification.Kind.SYSTEM,
+                        title=subject[:180],
+                        message=message,
+                    )
+                    for user in users
+                ])
+                notified = len(users)
+            summary = f"Email sent: {sent}. Email failed: {failed}. In-app notifications created: {notified}."
+            if failed:
+                messages.warning(request, summary)
+            else:
+                messages.success(request, summary)
+            return redirect("admin:codepulse_email")
+        return render(
+            request,
+            "admin/codepulse/custom_email.html",
+            self._context(request, "Send email and notification", form),
+        )
+
+    def random_battle_view(self, request):
+        form = RandomBattleForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            try:
+                battle = battle_service.start_random_battle(
+                    form.cleaned_data.get("player1"), form.cleaned_data.get("player2")
+                )
+            except battle_service.BattleError as exc:
+                messages.error(request, str(exc))
+            except JudgingError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(
+                    request,
+                    f"Battle #{battle.pk} started: {battle.player1} vs {battle.player2} — {battle.problem_title}.",
+                )
+                return redirect("admin:competition_battle_change", battle.pk)
+        return render(
+            request,
+            "admin/codepulse/random_battle.html",
+            self._context(
+                request,
+                "Start random battle",
+                form,
+                eligible_players=len(battle_service.eligible_verified_users()),
+            ),
+        )

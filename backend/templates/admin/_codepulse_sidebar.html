@@ -1,0 +1,95 @@
+{% load i18n %}
+<aside class="cp-sidebar" aria-label="Control center navigation">
+  <div class="cp-sidebar-search">
+    <form action="{% url 'admin:accounts_user_changelist' %}" method="get" role="search">
+      <label class="visually-hidden" for="cp-user-search">Search users</label>
+      <input id="cp-user-search" type="search" name="q" placeholder="Search users…" autocomplete="off">
+      <button type="submit" aria-label="Search users">↵</button>
+    </form>
+  </div>
+
+  <nav class="cp-nav" aria-label="Sections">
+    <a class="cp-nav-link cp-nav-dashboard" href="{% url 'admin:index' %}">
+      <span class="cp-nav-icon">◈</span> Dashboard
+    </a>
+
+    <div class="cp-nav-section">
+      <p class="cp-nav-heading">Tools</p>
+      <a class="cp-nav-link" href="{% url 'admin:core_sitemodule_changelist' %}"><span class="cp-nav-icon">⏻</span> Website sections</a>
+      <a class="cp-nav-link" href="{% url 'admin:codepulse_random_battle' %}"><span class="cp-nav-icon">⚔</span> Start random battle</a>
+      <a class="cp-nav-link" href="{% url 'admin:codepulse_email' %}"><span class="cp-nav-icon">✉</span> Send email / notice</a>
+    </div>
+
+    <div class="cp-nav-section">
+      <p class="cp-nav-heading">People &amp; profiles</p>
+      <a class="cp-nav-link" href="{% url 'admin:accounts_user_changelist' %}"><span class="cp-nav-icon">◉</span> Users</a>
+      <a class="cp-nav-link" href="{% url 'admin:accounts_profile_changelist' %}"><span class="cp-nav-icon">◎</span> Profiles</a>
+      <a class="cp-nav-link" href="{% url 'admin:integrations_platformaccount_changelist' %}"><span class="cp-nav-icon">⌘</span> Platform accounts</a>
+      <a class="cp-nav-link" href="{% url 'admin:integrations_verificationchallenge_changelist' %}"><span class="cp-nav-icon">✓</span> Verification challenges</a>
+      <a class="cp-nav-link" href="{% url 'admin:integrations_syncrecord_changelist' %}"><span class="cp-nav-icon">↻</span> Sync records</a>
+    </div>
+
+    <div class="cp-nav-section">
+      <p class="cp-nav-heading">Community</p>
+      <a class="cp-nav-link" href="{% url 'admin:friends_friendrequest_changelist' %}"><span class="cp-nav-icon">＋</span> Friend requests</a>
+      <a class="cp-nav-link" href="{% url 'admin:friends_friendship_changelist' %}"><span class="cp-nav-icon">∞</span> Friendships</a>
+      <a class="cp-nav-link" href="{% url 'admin:groups_group_changelist' %}"><span class="cp-nav-icon">▦</span> Groups</a>
+      <a class="cp-nav-link" href="{% url 'admin:groups_groupmember_changelist' %}"><span class="cp-nav-icon">▤</span> Group members</a>
+      <a class="cp-nav-link" href="{% url 'admin:goals_goal_changelist' %}"><span class="cp-nav-icon">★</span> Goals</a>
+      <a class="cp-nav-link" href="{% url 'admin:goals_goalprogress_changelist' %}"><span class="cp-nav-icon">↗</span> Goal progress</a>
+    </div>
+
+    <div class="cp-nav-section">
+      <p class="cp-nav-heading">Competition</p>
+      <a class="cp-nav-link" href="{% url 'admin:competition_competitionsetting_changelist' %}"><span class="cp-nav-icon">⚙</span> Competition settings</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_competitiveprofile_changelist' %}"><span class="cp-nav-icon">◈</span> Competitive ratings</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_battle_changelist' %}"><span class="cp-nav-icon">⚔</span> Battles</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_matchmakingticket_changelist' %}"><span class="cp-nav-icon">⌛</span> Matchmaking queue</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_tournament_changelist' %}"><span class="cp-nav-icon">♛</span> Tournaments</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_tournamentregistration_changelist' %}"><span class="cp-nav-icon">▥</span> Tournament players</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_tournamentmatch_changelist' %}"><span class="cp-nav-icon">⛨</span> Tournament matches</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_trophy_changelist' %}"><span class="cp-nav-icon">🏆</span> Trophies</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_team_changelist' %}"><span class="cp-nav-icon">♜</span> Teams</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_teammembership_changelist' %}"><span class="cp-nav-icon">☰</span> Team members</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_teaminvitation_changelist' %}"><span class="cp-nav-icon">✉</span> Team invitations</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_teamcompetition_changelist' %}"><span class="cp-nav-icon">⚑</span> Team competitions</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_teamregistration_changelist' %}"><span class="cp-nav-icon">▣</span> Team registrations</a>
+      <a class="cp-nav-link" href="{% url 'admin:competition_teamsubmission_changelist' %}"><span class="cp-nav-icon">✓</span> Team submissions</a>
+    </div>
+
+    <div class="cp-nav-section">
+      <p class="cp-nav-heading">Contests &amp; practice</p>
+      <a class="cp-nav-link" href="{% url 'admin:contests_contest_changelist' %}"><span class="cp-nav-icon">▤</span> Contests</a>
+      <a class="cp-nav-link" href="{% url 'admin:contests_contestproblem_changelist' %}"><span class="cp-nav-icon">▥</span> Contest problems</a>
+      <a class="cp-nav-link" href="{% url 'admin:contests_problembankentry_changelist' %}"><span class="cp-nav-icon">＋</span> Problem bank</a>
+      <a class="cp-nav-link" href="{% url 'admin:contests_ratinghistory_changelist' %}"><span class="cp-nav-icon">↗</span> Rating history</a>
+      <a class="cp-nav-link" href="{% url 'admin:contests_upcomingcontest_changelist' %}"><span class="cp-nav-icon">◷</span> Upcoming contests</a>
+      <a class="cp-nav-link" href="{% url 'admin:problems_problem_changelist' %}"><span class="cp-nav-icon">◇</span> Problems</a>
+      <a class="cp-nav-link" href="{% url 'admin:problems_problemattempt_changelist' %}"><span class="cp-nav-icon">▷</span> Problem attempts</a>
+      <a class="cp-nav-link" href="{% url 'admin:reviews_review_changelist' %}"><span class="cp-nav-icon">↺</span> Reviews</a>
+      <a class="cp-nav-link" href="{% url 'admin:reviews_reviewevent_changelist' %}"><span class="cp-nav-icon">•</span> Review events</a>
+      <a class="cp-nav-link" href="{% url 'admin:daily_dailystage_changelist' %}"><span class="cp-nav-icon">☀</span> Daily stages</a>
+      <a class="cp-nav-link" href="{% url 'admin:daily_recommendationlog_changelist' %}"><span class="cp-nav-icon">≡</span> Recommendation log</a>
+      <a class="cp-nav-link" href="{% url 'admin:daily_recommendationfeedback_changelist' %}"><span class="cp-nav-icon">✎</span> Recommendation feedback</a>
+      <a class="cp-nav-link" href="{% url 'admin:learning_learningpath_changelist' %}"><span class="cp-nav-icon">▤</span> Learning paths</a>
+      <a class="cp-nav-link" href="{% url 'admin:learning_learningtopic_changelist' %}"><span class="cp-nav-icon">▥</span> Learning topics</a>
+      <a class="cp-nav-link" href="{% url 'admin:learning_pathenrollment_changelist' %}"><span class="cp-nav-icon">▷</span> Path enrollments</a>
+      <a class="cp-nav-link" href="{% url 'admin:learning_learningprogress_changelist' %}"><span class="cp-nav-icon">↗</span> Learning progress</a>
+    </div>
+
+    <div class="cp-nav-section">
+      <p class="cp-nav-heading">Messaging &amp; security</p>
+      <a class="cp-nav-link" href="{% url 'admin:notifications_notification_changelist' %}"><span class="cp-nav-icon">◉</span> Notifications</a>
+      <a class="cp-nav-link" href="{% url 'admin:notifications_notificationpreference_changelist' %}"><span class="cp-nav-icon">⚙</span> Notification preferences</a>
+      <a class="cp-nav-link" href="{% url 'admin:token_blacklist_outstandingtoken_changelist' %}"><span class="cp-nav-icon">⌘</span> Outstanding tokens</a>
+      <a class="cp-nav-link" href="{% url 'admin:token_blacklist_blacklistedtoken_changelist' %}"><span class="cp-nav-icon">⊗</span> Blacklisted tokens</a>
+      <a class="cp-nav-link" href="{% url 'admin:integrations_remotecatalog_changelist' %}"><span class="cp-nav-icon">◫</span> Remote catalogs</a>
+    </div>
+  </nav>
+
+  <div class="cp-sidebar-footer">
+    <span>CODEPULSE Control Center</span>
+    <span class="cp-sidebar-dot" aria-hidden="true"></span>
+    <span>Superuser only</span>
+  </div>
+</aside>

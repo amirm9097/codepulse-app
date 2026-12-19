@@ -5,6 +5,7 @@ solution counts only when the player's own verified Codeforces account has an
 accepted submission for the exact problem, created after the match started.
 The check runs on the backend with a fresh API call.
 """
+import re
 from datetime import datetime, timezone as dt_timezone
 
 from apps.integrations.codeforces import CodeforcesError, fetch_problem_catalog, fetch_user_status
@@ -61,19 +62,69 @@ def solved_ids(user):
     )
 
 
-def choose_problem(rating, exclude=(), count=1, *, min_rating=None, max_rating=None, spread=300):
-    """Pick real, unsolved Codeforces problems near a rating.
+def _problem_bank_pick(target, exclude, count, min_rating, max_rating, spread):
+    """Pick from the admin-managed problem bank when enough active rows match."""
+    from apps.contests.models import ProblemBankEntry
 
-    Selection is deterministic: the smallest rating gap wins, then the lowest
-    rating, contest id, and index. Optional bounds restrict the rating band.
+    query = ProblemBankEntry.objects.filter(is_active=True).exclude(external_id="")
+    if min_rating is not None:
+        query = query.filter(rating__gte=min_rating)
+    if max_rating is not None:
+        query = query.filter(rating__lte=max_rating)
+    rows = []
+    for entry in query:
+        if entry.external_id in exclude:
+            continue
+        gap = abs(entry.rating - target)
+        if gap > spread:
+            continue
+        rows.append((gap, entry.rating, entry.pk, entry))
+    if len(rows) < count:
+        return None
+    rows.sort(key=lambda row: (row[0], row[1], row[2]))
+    picked = []
+    step = max(1, len(rows) // count)
+    for offset in range(count):
+        entry = rows[min(offset * step, len(rows) - 1)][3]
+        if entry.external_id in {item["external_id"] for item in picked}:
+            continue
+        match = re.match(r"^(\d+)([A-Za-z]\w*)$", entry.external_id)
+        contest_id = int(match.group(1)) if match else None
+        index = match.group(2) if match else ""
+        picked.append({
+            "external_id": entry.external_id,
+            "contest_id": contest_id,
+            "index": index,
+            "title": entry.title,
+            "url": entry.url or (
+                f"https://codeforces.com/contest/{contest_id}/problem/{index}" if contest_id else ""
+            ),
+            "rating": entry.rating,
+            "topics": [tag for tag in (entry.topics or []) if isinstance(tag, str)][:8],
+        })
+    if len(picked) < count:
+        return None
+    return picked
+
+
+def choose_problem(rating, exclude=(), count=1, *, min_rating=None, max_rating=None, spread=300):
+    """Pick real, unsolved problems near a rating.
+
+    The admin-managed problem bank is preferred. If it has no matching active
+    entries, the official Codeforces catalog is used as the fallback. Selection
+    is deterministic: the smallest rating gap wins, then the lowest rating,
+    contest id, and index. Optional bounds restrict the rating band.
     """
+    target = rating or 1200
+    bank_pick = _problem_bank_pick(target, set(exclude), count, min_rating, max_rating, spread)
+    if bank_pick is not None:
+        return bank_pick
     try:
         catalog = fetch_problem_catalog()
     except CodeforcesError as exc:
         raise JudgingError("The Codeforces problem catalog is unavailable right now.") from exc
     if not catalog:
         raise JudgingError("The Codeforces problem catalog is unavailable right now.")
-    target = rating or 1200
     rows = []
     for (contest_id, index), problem in catalog.items():
         problem_rating = problem.get("rating")

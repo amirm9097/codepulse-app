@@ -4,10 +4,12 @@ Pairings are generated on the server. Results come from accepted Codeforces
 submissions only. Trophies are issued exactly once per tournament and kind.
 """
 import math
+import random
 from collections import defaultdict
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.notifications.models import Notification
@@ -350,23 +352,15 @@ def close_round(tournament):
     return tournament
 
 
-def build_knockout(tournament):
-    rows = standings(tournament)
-    slot_count = min(tournament.qualifiers, len(rows))
-    if slot_count < 2:
-        raise TournamentError("At least two players must qualify.")
-    # Trophies need a third-place match, so use at least four players when possible.
-    if slot_count < 4 and len(rows) >= 4:
-        slot_count = 4
-    players = [row["user_id"] for row in rows[:slot_count]]
+def _build_knockout_bracket(tournament, player_ids):
+    players = list(player_ids)
+    if len(players) < 2:
+        raise TournamentError("At least two players are required for the knockout stage.")
     size = 2 ** math.ceil(math.log2(len(players)))
     players += [None] * (size - len(players))
     rounds = int(math.log2(size))
 
     with transaction.atomic():
-        tournament.status = Tournament.Status.KNOCKOUT
-        tournament.current_round = 1
-        tournament.save(update_fields=["status", "current_round"])
         skeleton = {}
         for round_number in range(1, rounds + 1):
             positions = size // (2 ** round_number)
@@ -396,6 +390,93 @@ def build_knockout(tournament):
             if left or right:
                 _schedule_match(match, tournament)
     return tournament
+
+
+def build_knockout(tournament):
+    rows = standings(tournament)
+    slot_count = min(tournament.qualifiers, len(rows))
+    if slot_count < 2:
+        raise TournamentError("At least two players must qualify.")
+    # Trophies need a third-place match, so use at least four players when possible.
+    if slot_count < 4 and len(rows) >= 4:
+        slot_count = 4
+    players = [row["user_id"] for row in rows[:slot_count]]
+    with transaction.atomic():
+        tournament.status = Tournament.Status.KNOCKOUT
+        tournament.current_round = 1
+        tournament.save(update_fields=["status", "current_round"])
+        _build_knockout_bracket(tournament, players)
+    return tournament
+
+
+def start_random_knockout(tournament):
+    """Start a random single-elimination bracket immediately.
+
+    The admin can start this before the scheduled registration deadline. Losers
+    leave the bracket and the final creates the normal CODEPULSE trophies.
+    """
+    if tournament.status not in (Tournament.Status.DRAFT, Tournament.Status.REGISTRATION):
+        raise TournamentError("The tournament is not open for a new knockout bracket.")
+    registrations = _active_registrations(tournament)
+    if len(registrations) < 2:
+        raise TournamentError("At least two registered players are required.")
+    players = [row.user_id for row in registrations]
+    random.SystemRandom().shuffle(players)
+    with transaction.atomic():
+        for seed, user_id in enumerate(players, start=1):
+            tournament.registrations.filter(user_id=user_id).update(seed=seed)
+        tournament.status = Tournament.Status.KNOCKOUT
+        tournament.current_round = 1
+        tournament.save(update_fields=["status", "current_round"])
+        _build_knockout_bracket(tournament, players)
+    return tournament
+
+
+def disqualify(tournament, user):
+    """Remove a player from a tournament after cheating or a rule violation."""
+    registration = tournament.registrations.filter(user=user).first()
+    if not registration:
+        raise TournamentError(f"{display_name(user)} is not registered in {tournament.name}.")
+    if registration.status == TournamentRegistration.Status.DISQUALIFIED:
+        return registration
+    registration.status = TournamentRegistration.Status.DISQUALIFIED
+    registration.save(update_fields=["status"])
+
+    matches = (
+        TournamentMatch.objects.filter(tournament=tournament)
+        .filter(Q(player1=user) | Q(player2=user))
+        .exclude(status__in=[TournamentMatch.Status.FINISHED, TournamentMatch.Status.BYE])
+        .order_by("stage", "round", "position")
+    )
+    for match in matches:
+        other = match.player2 if match.player1_id == user.pk else match.player1
+        match.refresh_from_db()
+        if user.pk not in (match.player1_id, match.player2_id):
+            continue
+        if match.status == TournamentMatch.Status.RUNNING and match.player1_id and match.player2_id:
+            finish_match(match, other)
+            continue
+        if match.player1_id == user.pk:
+            match.player1 = None
+        if match.player2_id == user.pk:
+            match.player2 = None
+        match.save(update_fields=["player1", "player2"])
+        if match.player1_id or match.player2_id:
+            match.status = TournamentMatch.Status.SCHEDULED
+            match.save(update_fields=["status"])
+            _schedule_match(match, tournament)
+        else:
+            match.status = TournamentMatch.Status.BYE
+            match.finished_at = timezone.now()
+            match.save(update_fields=["status", "finished_at"])
+    notify(
+        user,
+        "Removed from tournament",
+        f"An admin removed you from {tournament.name}.",
+        kind=Notification.Kind.CONTEST,
+        url=f"/tournaments/{tournament.slug}",
+    )
+    return registration
 
 
 def _semifinal_matches(tournament):

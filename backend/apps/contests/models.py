@@ -76,6 +76,30 @@ class ContestProblem(models.Model):
         return f"{self.contest.name} — {self.name}"
 
 
+class ProblemBankEntry(models.Model):
+    """Admin-managed contest problems used before the Codeforces fallback."""
+
+    title = models.CharField(max_length=200)
+    external_id = models.CharField(
+        max_length=120,
+        help_text="Codeforces problem ID used for judging, for example 1900A.",
+    )
+    url = models.URLField(blank=True)
+    rating = models.PositiveIntegerField(help_text="Problem rating used to match competitions by difficulty.")
+    topics = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["rating", "title"]
+        verbose_name = "Contest problem bank entry"
+        verbose_name_plural = "Contest problem bank"
+
+    def __str__(self):
+        return f"{self.title} — {self.rating}"
+
+
 class RatingHistory(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rating_history")
     platform = models.CharField(max_length=20, default="codeforces")

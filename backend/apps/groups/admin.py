@@ -10,12 +10,16 @@ class GroupMemberInline(admin.TabularInline):
 
 @admin.register(Group)
 class GroupAdmin(admin.ModelAdmin):
-    list_display = ("name", "owner", "code", "created_at")
-    search_fields = ("name", "code", "owner__email")
+    list_display = ("name", "owner", "code", "member_count", "created_at")
+    search_fields = ("name", "code", "owner__email", "owner__username")
     inlines = [GroupMemberInline]
+
+    @admin.display(description="Members")
+    def member_count(self, obj):
+        return obj.members.count()
 
 
 @admin.register(GroupMember)
 class GroupMemberAdmin(admin.ModelAdmin):
     list_display = ("group", "user", "joined_at")
-    search_fields = ("group__name", "user__email")
+    search_fields = ("group__name", "user__email", "user__username")

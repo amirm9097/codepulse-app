@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { CornerDownLeft, Goal, Layers, Search, Swords } from "lucide-react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { useModules } from "@/lib/modules";
 import { NAV_ITEMS } from "./Sidebar";
 import type { SearchResults } from "@/lib/types";
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useI18n();
+  const { isEnabled } = useModules();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -52,13 +54,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const flatItems = useMemo(() => {
     const pages = NAV_ITEMS
-      .filter((item) => t(item.key).toLowerCase().includes(query.toLowerCase()))
+      .filter((item) => isEnabled(item.module) && t(item.key).toLowerCase().includes(query.toLowerCase()))
       .map((item) => ({ type: "page" as const, label: t(item.key), href: item.href }));
     const problems = (results?.problems ?? []).map((item) => ({ type: "problem" as const, label: item.title, href: `/problems?open=${item.id}` }));
     const goals = (results?.goals ?? []).map((item) => ({ type: "goal" as const, label: item.title, href: "/goals" }));
     const contests = (results?.contests ?? []).map((item) => ({ type: "contest" as const, label: item.title, href: "/contests" }));
     return [...pages, ...problems, ...goals, ...contests];
-  }, [query, results, t]);
+  }, [query, results, t, isEnabled]);
 
   const go = useCallback((href: string) => {
     onClose();

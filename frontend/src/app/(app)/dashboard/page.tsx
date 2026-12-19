@@ -23,6 +23,7 @@ import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useApiResource } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useModules } from "@/lib/modules";
 import { formatCountdown, formatDate, formatNumber, formatRelative } from "@/lib/format";
 import type { Overview } from "@/lib/types";
 import { platformLabel } from "@/lib/utils";
@@ -30,6 +31,7 @@ import { platformLabel } from "@/lib/utils";
 export default function DashboardPage() {
   const { t, language } = useI18n();
   const { user } = useAuth();
+  const { isEnabled } = useModules();
   const { data, error, loading, reload } = useApiResource<Overview>("/overview/");
 
   const greeting = useMemo(() => {
@@ -84,9 +86,9 @@ export default function DashboardPage() {
           <p className="mt-1 text-[13px] text-[var(--text2)]">{t("overview.subtitle")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/daily" className="btn btn-primary"><Target size={15} /> {t("nav.daily")}</Link>
-          <Link href="/problems?new=1" className="btn btn-outline"><Plus size={15} /> {t("overview.emptyProblem")}</Link>
-          <Link href="/reviews" className="btn btn-outline"><ListChecks size={15} /> {t("nav.reviews")}</Link>
+          {isEnabled("daily") && <Link href="/daily" className="btn btn-primary"><Target size={15} /> {t("nav.daily")}</Link>}
+          {isEnabled("problems") && <Link href="/problems?new=1" className="btn btn-outline"><Plus size={15} /> {t("overview.emptyProblem")}</Link>}
+          {isEnabled("reviews") && <Link href="/reviews" className="btn btn-outline"><ListChecks size={15} /> {t("nav.reviews")}</Link>}
         </div>
       </div>
 
@@ -103,8 +105,8 @@ export default function DashboardPage() {
               </ol>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
-              <Link href="/problems?new=1" className="btn btn-primary">{t("overview.emptyProblem")}</Link>
-              <Link href="/integrations" className="btn btn-outline">{t("overview.emptyPlatform")}</Link>
+              {isEnabled("problems") && <Link href="/problems?new=1" className="btn btn-primary">{t("overview.emptyProblem")}</Link>}
+              {isEnabled("integrations") && <Link href="/integrations" className="btn btn-outline">{t("overview.emptyPlatform")}</Link>}
             </div>
           </div>
         </div>
@@ -135,7 +137,7 @@ export default function DashboardPage() {
         ))}
       </section>
 
-      <DailyPlanCard />
+      {isEnabled("daily") && <DailyPlanCard />}
 
       {(data.solved_by_rating.length > 0 || data.unrated_solved > 0) && (
         <section className="card mt-5 p-5">
@@ -187,7 +189,7 @@ export default function DashboardPage() {
               <h2 className="section-title">{t("overview.ratingProgression")}</h2>
               <p className="muted mt-0.5 text-[11px]">{t("overview.ratingSub")}</p>
             </div>
-            <Link href="/contests" className="link-green flex items-center gap-1 text-[11px]">{t("common.viewAll")} <ArrowRight size={11} className="rtl-flip" /></Link>
+            {isEnabled("contests") && <Link href="/contests" className="link-green flex items-center gap-1 text-[11px]">{t("common.viewAll")} <ArrowRight size={11} className="rtl-flip" /></Link>}
           </div>
           <div className="mt-4">
             {data.rating_history.length > 0 ? (
@@ -203,7 +205,7 @@ export default function DashboardPage() {
               <h2 className="section-title">{t("overview.topicMastery")}</h2>
               <p className="muted mt-0.5 text-[11px]">{t("overview.topicSub")}</p>
             </div>
-            <Link href="/analytics" className="link-green flex items-center gap-1 text-[11px]">{t("common.viewAll")} <ArrowRight size={11} className="rtl-flip" /></Link>
+            {isEnabled("analytics") && <Link href="/analytics" className="link-green flex items-center gap-1 text-[11px]">{t("common.viewAll")} <ArrowRight size={11} className="rtl-flip" /></Link>}
           </div>
           <div className="mt-4">
             {data.topics.length > 0 ? (
@@ -236,7 +238,7 @@ export default function DashboardPage() {
           </ul>
         </section>
 
-        <section className="card p-5">
+        {isEnabled("contests") && <section className="card p-5">
           <div className="flex items-center justify-between">
             <h2 className="section-title">{t("overview.upcoming")}</h2>
             <Link href="/contests" className="link-green text-[10px]">{t("common.viewAll")}</Link>
@@ -255,9 +257,9 @@ export default function DashboardPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
 
-        <section className="card p-5">
+        {isEnabled("goals") && <section className="card p-5">
           <div className="flex items-center justify-between">
             <h2 className="section-title">{t("overview.goals")}</h2>
             <Link href="/goals" className="link-green text-[10px]">{t("common.viewAll")}</Link>
@@ -276,10 +278,10 @@ export default function DashboardPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
       </div>
 
-      <section className="card mt-5 p-5">
+      {isEnabled("problems") && <section className="card mt-5 p-5">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="section-title">{t("overview.recommendations")}</h2>
@@ -303,7 +305,7 @@ export default function DashboardPage() {
             ))}
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 }
