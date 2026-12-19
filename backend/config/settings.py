@@ -1,3 +1,4 @@
+import warnings
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -135,10 +136,10 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
-# Local development stores uploads on local disk. Production must use persistent
-# S3-compatible object storage because Vercel Functions only have temporary
-# per-instance /tmp storage.
-MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", default=str(BASE_DIR / "media")))
+# Vercel Functions have a read-only filesystem except for temporary files in /tmp.
+# Local development stores uploads under backend/media.
+default_media_root = "/tmp/codepulse-media" if env.bool("VERCEL", default=False) else str(BASE_DIR / "media")
+MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", default=default_media_root))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
@@ -160,48 +161,70 @@ def _validate_http_url(name, value, allow_path=False):
         raise ImproperlyConfigured(f"{name} must not end with '/'.")
 
 
-_storage_backend = env("DJANGO_STORAGE_BACKEND", default="filesystem" if DEBUG else "s3").strip().lower()
-if _storage_backend not in {"filesystem", "s3"}:
-    raise ImproperlyConfigured("DJANGO_STORAGE_BACKEND must be 'filesystem' or 's3'.")
-if _storage_backend == "filesystem" and not DEBUG:
-    raise ImproperlyConfigured(
-        "Set DJANGO_STORAGE_BACKEND=s3 in production so uploaded avatars persist outside temporary server storage."
-    )
-
-
-def _required_storage_setting(name):
+def _optional_storage_setting(name):
     value = env(name, default="").strip()
     if not value or "change-me" in value.lower() or "replace-with" in value.lower():
-        raise ImproperlyConfigured(f"Set {name} to configure S3-compatible avatar storage.")
+        return ""
     return value
 
 
+_configured_storage_backend = env(
+    "DJANGO_STORAGE_BACKEND", default="filesystem" if DEBUG else "s3"
+).strip().lower()
+if _configured_storage_backend not in {"filesystem", "s3"}:
+    raise ImproperlyConfigured("DJANGO_STORAGE_BACKEND must be 'filesystem' or 's3'.")
+
+S3_BUCKET = ""
+S3_REGION = ""
+S3_ACCESS_KEY_ID = ""
+S3_SECRET_ACCESS_KEY = ""
+S3_ENDPOINT_URL = ""
+S3_CUSTOM_DOMAIN = ""
+_s3_ready = False
+if _configured_storage_backend == "s3":
+    _s3_required = {
+        "DJANGO_S3_BUCKET": _optional_storage_setting("DJANGO_S3_BUCKET"),
+        "DJANGO_S3_REGION": _optional_storage_setting("DJANGO_S3_REGION"),
+        "DJANGO_S3_ACCESS_KEY_ID": _optional_storage_setting("DJANGO_S3_ACCESS_KEY_ID"),
+        "DJANGO_S3_SECRET_ACCESS_KEY": _optional_storage_setting("DJANGO_S3_SECRET_ACCESS_KEY"),
+    }
+    _missing_s3 = [name for name, value in _s3_required.items() if not value]
+    if _missing_s3:
+        warnings.warn(
+            "S3 storage settings are incomplete (" + ", ".join(_missing_s3) + "). "
+            "Using local filesystem storage; uploaded avatars will not persist on Vercel until S3 is configured.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    else:
+        S3_BUCKET = _s3_required["DJANGO_S3_BUCKET"]
+        S3_REGION = _s3_required["DJANGO_S3_REGION"]
+        S3_ACCESS_KEY_ID = _s3_required["DJANGO_S3_ACCESS_KEY_ID"]
+        S3_SECRET_ACCESS_KEY = _s3_required["DJANGO_S3_SECRET_ACCESS_KEY"]
+        S3_ENDPOINT_URL = env("DJANGO_S3_ENDPOINT_URL", default="").strip()
+        if S3_ENDPOINT_URL:
+            _validate_http_url("DJANGO_S3_ENDPOINT_URL", S3_ENDPOINT_URL, allow_path=True)
+        S3_CUSTOM_DOMAIN = env("DJANGO_S3_CUSTOM_DOMAIN", default="").strip()
+        if S3_CUSTOM_DOMAIN:
+            if (
+                "://" in S3_CUSTOM_DOMAIN
+                or S3_CUSTOM_DOMAIN.startswith("/")
+                or S3_CUSTOM_DOMAIN.endswith("/")
+                or "//" in S3_CUSTOM_DOMAIN
+                or "?" in S3_CUSTOM_DOMAIN
+                or "#" in S3_CUSTOM_DOMAIN
+                or "@" in S3_CUSTOM_DOMAIN
+                or any(char.isspace() for char in S3_CUSTOM_DOMAIN)
+            ):
+                raise ImproperlyConfigured(
+                    "DJANGO_S3_CUSTOM_DOMAIN must be a host name with an optional bucket path, without "
+                    "http:// or a trailing slash, for example pub-xxxxx.r2.dev."
+                )
+        _s3_ready = True
+
 # Compressed static files come from Whitenoise, so the API can serve the admin
 # panel without a separate web server.
-if _storage_backend == "s3":
-    S3_BUCKET = _required_storage_setting("DJANGO_S3_BUCKET")
-    S3_REGION = _required_storage_setting("DJANGO_S3_REGION")
-    S3_ACCESS_KEY_ID = _required_storage_setting("DJANGO_S3_ACCESS_KEY_ID")
-    S3_SECRET_ACCESS_KEY = _required_storage_setting("DJANGO_S3_SECRET_ACCESS_KEY")
-    S3_ENDPOINT_URL = env("DJANGO_S3_ENDPOINT_URL", default="").strip()
-    if S3_ENDPOINT_URL:
-        _validate_http_url("DJANGO_S3_ENDPOINT_URL", S3_ENDPOINT_URL, allow_path=True)
-    S3_CUSTOM_DOMAIN = env("DJANGO_S3_CUSTOM_DOMAIN", default="").strip()
-    if S3_CUSTOM_DOMAIN:
-        if (
-            "://" in S3_CUSTOM_DOMAIN
-            or S3_CUSTOM_DOMAIN.startswith("/")
-            or S3_CUSTOM_DOMAIN.endswith("/")
-            or "//" in S3_CUSTOM_DOMAIN
-            or "?" in S3_CUSTOM_DOMAIN
-            or "#" in S3_CUSTOM_DOMAIN
-            or "@" in S3_CUSTOM_DOMAIN
-            or any(char.isspace() for char in S3_CUSTOM_DOMAIN)
-        ):
-            raise ImproperlyConfigured(
-                "DJANGO_S3_CUSTOM_DOMAIN must be a host name with an optional bucket path, without "
-                "http:// or a trailing slash, for example pub-xxxxx.r2.dev."
-            )
+if _s3_ready:
     _s3_options = {
         "bucket_name": S3_BUCKET,
         "region_name": S3_REGION,
@@ -282,7 +305,8 @@ CACHES = {"default": {
     "TIMEOUT": 300,
 }}
 
-# Email delivery. Uses the console backend locally; production must use real email.
+# Email delivery. Uses SMTP when production settings are complete; otherwise
+# falls back to the console backend so the build and API still start.
 EMAIL_BACKEND = env(
     "DJANGO_EMAIL_BACKEND",
     default=(
@@ -290,11 +314,11 @@ EMAIL_BACKEND = env(
         if DEBUG
         else "django.core.mail.backends.smtp.EmailBackend"
     ),
-)
-EMAIL_HOST = env("DJANGO_EMAIL_HOST", default="")
+).strip()
+EMAIL_HOST = env("DJANGO_EMAIL_HOST", default="").strip()
 EMAIL_PORT = env.int("DJANGO_EMAIL_PORT", default=587)
-EMAIL_HOST_USER = env("DJANGO_EMAIL_USER", default="")
-EMAIL_HOST_PASSWORD = env("DJANGO_EMAIL_PASSWORD", default="")
+EMAIL_HOST_USER = env("DJANGO_EMAIL_USER", default="").strip()
+EMAIL_HOST_PASSWORD = env("DJANGO_EMAIL_PASSWORD", default="").strip()
 EMAIL_USE_TLS = env.bool("DJANGO_EMAIL_USE_TLS", default=True)
 DEFAULT_FROM_EMAIL = env(
     "DJANGO_DEFAULT_FROM_EMAIL",
@@ -305,25 +329,25 @@ FRONTEND_URL = env(
     default="http://localhost:3000" if DEBUG else "",
 ).strip().rstrip("/")
 if not DEBUG:
-    if EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
-        raise ImproperlyConfigured(
-            "Set DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend in production. "
-            "The console and file-based backends only print reset links to logs."
-        )
-    missing_email = [
-        name
-        for name, value in (
-            ("DJANGO_EMAIL_HOST", EMAIL_HOST),
-            ("DJANGO_EMAIL_USER", EMAIL_HOST_USER),
-            ("DJANGO_EMAIL_PASSWORD", EMAIL_HOST_PASSWORD),
-            ("DJANGO_DEFAULT_FROM_EMAIL", DEFAULT_FROM_EMAIL),
-        )
-        if not value or "change-me" in value.lower() or "replace-with" in value.lower()
-    ]
-    if missing_email or EMAIL_PORT < 1:
-        raise ImproperlyConfigured(
-            "Set DJANGO_EMAIL_HOST, DJANGO_EMAIL_PORT, DJANGO_EMAIL_USER, DJANGO_EMAIL_PASSWORD, "
-            "and DJANGO_DEFAULT_FROM_EMAIL for production SMTP email."
+    _smtp_values = (EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL)
+    _smtp_placeholders = any(
+        "change-me" in value.lower() or "replace-with" in value.lower()
+        for value in _smtp_values
+    )
+    if (
+        EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend"
+        or not all(_smtp_values)
+        or _smtp_placeholders
+        or EMAIL_PORT < 1
+    ):
+        EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+        if not DEFAULT_FROM_EMAIL or _smtp_placeholders:
+            DEFAULT_FROM_EMAIL = "CODEPULSE <noreply@codepulse.local>"
+        warnings.warn(
+            "SMTP email settings are incomplete. Using the console email backend; "
+            "password reset emails will not be delivered until SMTP is configured.",
+            RuntimeWarning,
+            stacklevel=2,
         )
     if not FRONTEND_URL:
         raise ImproperlyConfigured(

@@ -18,7 +18,7 @@ No Docker is used. The commands below run on native Windows 11 with Git Bash or 
 - Admin control panel: `/control-panel/` by default (`ADMIN_URL_PATH`). Only superusers can open it.
 - Authentication: JWT access token (15 minutes) plus rotating/blacklisting refresh token (7 days). Each API view filters data by the authenticated user.
 - Database: PostgreSQL via `DATABASE_URL` or separate `POSTGRES_*` values.
-- Static files: WhiteNoise with compressed manifest storage. Avatar uploads use local disk under `MEDIA_ROOT` in development and required S3-compatible object storage in production.
+- Static files: WhiteNoise with compressed manifest storage. Avatar uploads use local disk under `MEDIA_ROOT` in development and S3-compatible object storage in production when S3 settings are configured.
 - Frontend: Next.js App Router, client-side API calls to `NEXT_PUBLIC_API_URL`.
 - Background work is command-based, not an in-process scheduler. Automatic Codeforces sync runs from app requests; reminders run from a management command.
 
@@ -200,7 +200,7 @@ Local development values are listed in `backend/.env.example`. Production values
 | `CSRF_TRUSTED_ORIGINS` | Comma-separated exact trusted origins, no trailing slash. Required in production; `*` is rejected |
 | `DJANGO_TIME_ZONE` | Server time zone, default `UTC` |
 | `FRONTEND_URL` | Public frontend base URL used in password-reset and reminder links. Required in production; localhost default is only used when `DJANGO_DEBUG=True` |
-| `DJANGO_EMAIL_BACKEND` | Console backend locally. Production requires `django.core.mail.backends.smtp.EmailBackend` |
+| `DJANGO_EMAIL_BACKEND` | Console backend locally. In production, SMTP is used when all SMTP variables are set; otherwise the console backend is used as a fallback |
 | `DJANGO_EMAIL_HOST` | SMTP host. Required in production |
 | `DJANGO_EMAIL_PORT` | SMTP port, default 587. Required in production |
 | `DJANGO_EMAIL_USER` | SMTP username. Required in production |
@@ -266,7 +266,7 @@ Use Neon Free PostgreSQL for `DATABASE_URL`. Set these environment variables in 
 - `ADMIN_URL_PATH` and optional sync/grace interval settings
 - `DJANGO_STORAGE_BACKEND=s3`, `DJANGO_S3_BUCKET`, `DJANGO_S3_REGION`, `DJANGO_S3_ENDPOINT_URL`, `DJANGO_S3_ACCESS_KEY_ID`, `DJANGO_S3_SECRET_ACCESS_KEY`, and optional `DJANGO_S3_CUSTOM_DOMAIN` for persistent avatar storage
 
-Vercel Functions do not sleep for 15 minutes like Render Free. They can have a short cold start on the first request. Vercel blocks outbound port 25 only, so Resend port 2587 is allowed. Vercel production does not store avatars in `/tmp`. Local development uses `backend/media`; production requires S3-compatible object storage. Missing production storage settings stop startup and build with a clear error. See [`deploy/vercel/README.md`](deploy/vercel/README.md) for provider options, costs, bucket setup, and existing-file migration.
+Vercel Functions do not sleep for 15 minutes like Render Free. They can have a short cold start on the first request. Vercel blocks outbound port 25 only, so Resend port 2587 is allowed. Local development uses `backend/media`. On Vercel, missing S3 settings fall back to temporary storage under `/tmp/codepulse-media`; uploaded avatars can disappear when a function instance stops. Missing S3 or SMTP settings do not stop the build: Django logs a warning and uses temporary local storage or the console email backend. See [`deploy/vercel/README.md`](deploy/vercel/README.md) for provider options, costs, bucket setup, and existing-file migration.
 
 Missing production values stop startup with a clear error.
 
@@ -303,7 +303,7 @@ npm run build
 
 Local development uses `django.core.mail.backends.console.EmailBackend`: reset emails print in the backend terminal.
 
-Production requires real SMTP credentials and the SMTP backend. The API always returns the same password-reset message so it does not reveal whether an account exists. The reset link uses `FRONTEND_URL` with `/reset-password?uid=...&token=...`.
+Production uses SMTP when `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`, and `DJANGO_DEFAULT_FROM_EMAIL` are set. If they are missing, the backend falls back to the console backend so the API can start; password reset emails are not delivered until SMTP is configured. The API always returns the same password-reset message so it does not reveal whether an account exists. The reset link uses `FRONTEND_URL` with `/reset-password?uid=...&token=...`.
 
 Reset flow:
 
@@ -472,7 +472,7 @@ Implemented protections:
 - Rate limits are configured for anonymous/authenticated requests and auth/registration/sync/public scopes. The default cache is LocMemCache, so rate limits are per process; use a shared cache such as Redis when running multiple Gunicorn workers.
 - API and Next.js responses set frame, sniffing, referrer, and permissions headers. HSTS, HTTPS redirect, secure cookies, and explicit allowed hosts are enabled when `DEBUG=False`.
 - Production startup validates secret key, allowed hosts, CORS, CSRF, frontend URL, SMTP settings, and S3-compatible storage settings. Production frontend build validates `NEXT_PUBLIC_API_URL`.
-- Avatar uploads use local filesystem storage in development and persistent S3-compatible object storage in production. The upload and delete API stays the same.
+- Avatar uploads use local filesystem storage in development and S3-compatible object storage in production when configured. Without S3 settings, production falls back to temporary local storage. The upload and delete API stays the same.
 - Demo commands refuse to run when `DEBUG=False`; demo credentials are absent from frontend source and bundles.
 
 Known limits to review before public launch:

@@ -464,7 +464,11 @@ html[data-theme="dark"] .cp-form-errors { background: #3b0a0a; border-color: #7f
 }
 .module table, .inline-group table { border-collapse: collapse; width: 100%; }
 .module th, .module td, .inline-group th, .inline-group td { padding: 10px 12px; border-bottom: 1px solid var(--cp-border); font-size: 12.5px; text-align: left; }
-#result_list td, #result_list th { overflow-wrap: anywhere; }
+#result_list td, #result_list th { overflow-wrap: break-word; }
+#result_list th.column-key, #result_list td.field-key { width: 120px; white-space: nowrap; overflow-wrap: normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+#result_list th.column-name, #result_list td.field-name { min-width: 160px; }
+#result_list th.column-is_enabled, #result_list td.field-is_enabled { width: 84px; }
+#result_list td.field-disabled_message input { width: 100%; min-width: 190px; }
 .module thead th, .inline-group thead th { background: var(--cp-surface-soft); color: var(--cp-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .module tbody tr:hover, .inline-group tbody tr:hover { background: var(--selected-row); }
 .module tbody tr:last-child td, .inline-group tbody tr:last-child td { border-bottom: 0; }

@@ -5,7 +5,7 @@ from .models import SiteModule
 
 @admin.register(SiteModule)
 class SiteModuleAdmin(admin.ModelAdmin):
-    list_display = ("name", "key", "is_enabled", "disabled_message", "updated_at")
+    list_display = ("name", "key", "is_enabled", "disabled_message")
     list_editable = ("is_enabled", "disabled_message")
     list_display_links = ("name",)
     list_filter = ("is_enabled",)

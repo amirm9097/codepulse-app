@@ -6,14 +6,14 @@ This setup runs CODEPULSE on free plans where possible:
 - Backend: Django on Vercel Functions with Python 3.12.
 - Database: Neon Free PostgreSQL.
 - Email: Resend SMTP on port `2587`.
-- Media storage: S3-compatible object storage for persistent avatar uploads (for example Cloudflare R2 or Backblaze B2).
+- Media storage: S3-compatible object storage for persistent avatar uploads (for example Cloudflare R2 or Backblaze B2). It is optional for deployment; without S3 settings, uploads use temporary `/tmp` storage.
 
 Vercel Functions sleep per request, not for a fixed 15-minute idle period. The first request after some time can have a short cold start. You do not need an uptime monitor.
 
 ## Free-plan limits and costs
 
 - Vercel Hobby is free and does not need a card. It is for personal, non-commercial projects.
-- Vercel Functions have a read-only filesystem except for temporary `/tmp` storage. CODEPULSE does not store avatars in `/tmp` in production. Production requires S3-compatible object storage. Local development stores files on disk under `backend/media`. If production storage settings are missing, Django stops at build/startup with a clear error.
+- Vercel Functions have a read-only filesystem except for temporary `/tmp` storage. Local development stores files on disk under `backend/media`. Production uses S3-compatible object storage when configured. If S3 settings are missing, Django logs a warning and falls back to `/tmp/codepulse-media`; uploaded avatars can disappear when a function instance stops.
 - Neon Free has 100 CU-hours per project each month. Its compute sleeps after 5 minutes without queries and wakes in a few hundred milliseconds. Do not keep the database awake with health checks.
 - Resend's `onboarding@resend.dev` sender can send only to the Resend account owner. Verify a domain in Resend before sending email to other users.
 - Vercel blocks outbound port 25 only. Resend port `2587` is allowed.
@@ -114,7 +114,7 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"
 9. Wait for the build to finish. Copy the real backend URL from the project page.
 10. If the real host name differs from `codepulse-api.vercel.app`, update `DJANGO_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, then redeploy.
 
-`backend/build.py` applies migrations, runs `collectstatic`, and optionally creates the first admin during the build. Missing or placeholder production settings for host, origin, email, frontend URL, or storage stop the build with a clear error.
+`backend/build.py` applies migrations, runs `collectstatic`, and optionally creates the first admin during the build. Missing or placeholder production settings for host, origin, or frontend URL stop the build with a clear error. Missing S3 or SMTP settings do not stop the build: Django logs a warning and uses temporary local storage or the console email backend.
 
 ### Optional: create the first admin account
 
@@ -198,7 +198,7 @@ Mark this task complete only after the old key is revoked and the replacement wo
 
 - Frontend production build validation for `NEXT_PUBLIC_API_URL`.
 - Backend production settings validation for secret key, allowed hosts, CORS, CSRF, frontend URL, SMTP settings, and S3-compatible storage settings.
-- Avatar uploads use the local filesystem in development and S3-compatible object storage in production. The upload/delete API and profile response fields stay unchanged.
+- Avatar uploads use the local filesystem in development and S3-compatible object storage in production when configured. Without S3 settings, production falls back to temporary local storage. The upload/delete API and profile response fields stay unchanged.
 - Deployment configs use `backend/build.py` for migrations, static file collection, and optional admin creation, and `frontend/vercel.json` for `npm ci` and `npm run build`.
 - Automated frontend and backend test suites cover local avatar upload, storage configuration validation, and stable public avatar URL generation.
 

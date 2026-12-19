@@ -102,11 +102,13 @@ class ProductionSettingsTests(SimpleTestCase):
             ["storages.backends.s3.S3Storage", "codepulse-test-media", "pub-test.r2.dev", "False"],
         )
 
-    def test_filesystem_storage_fails_in_production(self):
-        self.assertStartupFails(
-            "Set DJANGO_STORAGE_BACKEND=s3 in production",
+    def test_filesystem_storage_is_allowed_in_production(self):
+        result = self.run_settings(
+            "import config.settings as s; print(s.STORAGES['default']['BACKEND'])",
             DJANGO_STORAGE_BACKEND="filesystem",
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "django.core.files.storage.FileSystemStorage")
 
     def test_unknown_storage_backend_fails(self):
         self.assertStartupFails(
@@ -114,12 +116,40 @@ class ProductionSettingsTests(SimpleTestCase):
             DJANGO_STORAGE_BACKEND="gcs",
         )
 
-    def test_missing_s3_bucket_fails(self):
-        self.assertStartupFails("DJANGO_S3_BUCKET", DJANGO_S3_BUCKET="")
+    def test_missing_s3_bucket_falls_back_to_filesystem(self):
+        result = self.run_settings(
+            "import config.settings as s; print(s.STORAGES['default']['BACKEND'])",
+            DJANGO_S3_BUCKET="",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "django.core.files.storage.FileSystemStorage")
 
-    def test_missing_s3_credentials_fail(self):
-        self.assertStartupFails("DJANGO_S3_ACCESS_KEY_ID", DJANGO_S3_ACCESS_KEY_ID="")
-        self.assertStartupFails("DJANGO_S3_SECRET_ACCESS_KEY", DJANGO_S3_SECRET_ACCESS_KEY="replace-with-secret")
+    def test_missing_s3_credentials_fall_back_to_filesystem(self):
+        for overrides in (
+            {"DJANGO_S3_ACCESS_KEY_ID": ""},
+            {"DJANGO_S3_SECRET_ACCESS_KEY": "replace-with-secret"},
+        ):
+            with self.subTest(overrides=overrides):
+                result = self.run_settings(
+                    "import config.settings as s; print(s.STORAGES['default']['BACKEND'])",
+                    **overrides,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "django.core.files.storage.FileSystemStorage")
+
+    def test_no_s3_settings_falls_back_to_filesystem(self):
+        result = self.run_settings(
+            "import config.settings as s; print(s.STORAGES['default']['BACKEND'])",
+            DJANGO_STORAGE_BACKEND=None,
+            DJANGO_S3_BUCKET=None,
+            DJANGO_S3_REGION=None,
+            DJANGO_S3_ENDPOINT_URL=None,
+            DJANGO_S3_ACCESS_KEY_ID=None,
+            DJANGO_S3_SECRET_ACCESS_KEY=None,
+            DJANGO_S3_CUSTOM_DOMAIN=None,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "django.core.files.storage.FileSystemStorage")
 
     def test_invalid_s3_endpoint_fails(self):
         self.assertStartupFails(
@@ -154,17 +184,38 @@ class ProductionSettingsTests(SimpleTestCase):
             FRONTEND_URL="https://other.example.test",
         )
 
-    def test_console_email_backend_fails(self):
-        self.assertStartupFails(
-            "django.core.mail.backends.smtp.EmailBackend",
+    def test_console_email_backend_is_allowed_in_production(self):
+        result = self.run_settings(
+            "import config.settings as s; print(s.EMAIL_BACKEND)",
             DJANGO_EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "django.core.mail.backends.console.EmailBackend")
 
-    def test_missing_smtp_credentials_fail(self):
-        self.assertStartupFails(
-            "production SMTP email",
+    def test_missing_smtp_credentials_fall_back_to_console(self):
+        result = self.run_settings(
+            "import config.settings as s; print(s.EMAIL_BACKEND); print(s.DEFAULT_FROM_EMAIL)",
             DJANGO_EMAIL_PASSWORD="",
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip().splitlines(),
+            ["django.core.mail.backends.console.EmailBackend", "CODEPULSE <noreply@example.test>"],
+        )
+
+    def test_no_smtp_settings_fall_back_to_console(self):
+        result = self.run_settings(
+            "import config.settings as s; print(s.EMAIL_BACKEND)",
+            DJANGO_EMAIL_BACKEND=None,
+            DJANGO_EMAIL_HOST=None,
+            DJANGO_EMAIL_PORT=None,
+            DJANGO_EMAIL_USER=None,
+            DJANGO_EMAIL_PASSWORD=None,
+            DJANGO_EMAIL_USE_TLS=None,
+            DJANGO_DEFAULT_FROM_EMAIL=None,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "django.core.mail.backends.console.EmailBackend")
 
     def test_placeholder_secret_key_fails(self):
         self.assertStartupFails("DJANGO_SECRET_KEY", DJANGO_SECRET_KEY="replace-with-a-long-random-secret-0123456789-abcdefghijklmnopqrstuvwxyz")
