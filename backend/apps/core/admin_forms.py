@@ -1,5 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db.models import Q
@@ -73,6 +75,69 @@ class CustomEmailForm(forms.Form):
             ).values_list("user_id", flat=True)
             return list(User.objects.filter(pk__in=user_ids, is_active=True).order_by("email"))
         return list(User.objects.filter(is_active=True).order_by("email"))
+
+
+class CreateAdminForm(forms.Form):
+    email = forms.EmailField(label="Email")
+    username = forms.CharField(
+        max_length=150,
+        required=False,
+        label="Username",
+        help_text="Leave blank to generate a username from the email address.",
+    )
+    password1 = forms.CharField(
+        label="Password",
+        widget=forms.PasswordInput,
+        help_text="Use at least 10 characters with letters, numbers, and symbols.",
+    )
+    password2 = forms.CharField(label="Confirm password", widget=forms.PasswordInput)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise ValidationError("An account with this email already exists.")
+        return email
+
+    def clean_username(self):
+        username = (self.cleaned_data.get("username") or "").strip()
+        if username:
+            UnicodeUsernameValidator()(username)
+            if User.objects.filter(username__iexact=username).exists():
+                raise ValidationError("This username is already in use.")
+            return username
+        email = (self.cleaned_data.get("email") or "").strip().lower()
+        base = (email.split("@")[0] or "admin")[:130]
+        candidate = base
+        suffix = 1
+        while User.objects.filter(username__iexact=candidate).exists():
+            suffix += 1
+            candidate = f"{base}{suffix}"
+        return candidate
+
+    def clean(self):
+        cleaned = super().clean()
+        password1 = cleaned.get("password1")
+        password2 = cleaned.get("password2")
+        if password1 and password2 and password1 != password2:
+            self.add_error("password2", "The two passwords do not match.")
+        if password1 and not self.errors.get("password2"):
+            candidate = User(email=cleaned.get("email", ""), username=cleaned.get("username", ""))
+            try:
+                validate_password(password1, user=candidate)
+            except ValidationError as error:
+                self.add_error("password1", error)
+        return cleaned
+
+    def save(self):
+        return User.objects.create_user(
+            username=self.cleaned_data["username"],
+            email=self.cleaned_data["email"],
+            password=self.cleaned_data["password1"],
+            role=User.Role.ADMIN,
+            is_staff=True,
+            is_superuser=True,
+            is_active=True,
+        )
 
 
 class RandomBattleForm(forms.Form):

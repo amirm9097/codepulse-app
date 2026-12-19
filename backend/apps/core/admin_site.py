@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin import AdminSite
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
@@ -10,7 +11,7 @@ from django.urls import path
 from apps.competition import battles as battle_service
 from apps.competition.judging import JudgingError
 
-from .admin_forms import CustomEmailForm, RandomBattleForm
+from .admin_forms import CreateAdminForm, CustomEmailForm, RandomBattleForm
 
 # Password guessing protection for the admin sign-in page.
 MAX_FAILED_ATTEMPTS = 5
@@ -32,7 +33,7 @@ def _verified_user_ids():
 
 
 class SecureAdminSite(AdminSite):
-    """Admin site for one owner: superusers only, with lockout on failed sign-ins."""
+    """Control center for the owner and admins, with lockout on failed sign-ins."""
 
     site_header = "CODEPULSE Control Center"
     site_title = "CODEPULSE"
@@ -40,8 +41,13 @@ class SecureAdminSite(AdminSite):
 
     def has_permission(self, request):
         user = request.user
-        # Staff alone is not enough. Only a superuser may open the control center.
-        return bool(user.is_active and user.is_staff and user.is_superuser)
+        # Staff alone is not enough. Only the owner and admins may open the control center.
+        return bool(
+            user.is_active
+            and user.is_staff
+            and user.is_superuser
+            and getattr(user, "role", "") in {"owner", "admin"}
+        )
 
     def login(self, request, extra_context=None):
         key = f"admin-login-fail:{client_ip(request)}"
@@ -70,6 +76,11 @@ class SecureAdminSite(AdminSite):
                 "codepulse/random-battle/",
                 self.admin_view(self.random_battle_view),
                 name="codepulse_random_battle",
+            ),
+            path(
+                "codepulse/create-admin/",
+                self.admin_view(self.create_admin_view),
+                name="codepulse_create_admin",
             ),
         ]
         return custom_urls + super().get_urls()
@@ -164,6 +175,26 @@ class SecureAdminSite(AdminSite):
             request,
             "admin/codepulse/custom_email.html",
             self._context(request, "Send email and notification", form),
+        )
+
+    def create_admin_view(self, request):
+        from apps.accounts.models import User
+
+        if getattr(request.user, "role", "") != User.Role.OWNER:
+            raise PermissionDenied("Only the owner can create admin accounts.")
+        form = CreateAdminForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            account = form.save()
+            messages.success(request, f"Admin account created: {account.email}.")
+            return redirect("admin:codepulse_create_admin")
+        admins = sorted(
+            User.objects.filter(role__in=[User.Role.OWNER, User.Role.ADMIN], is_active=True),
+            key=lambda member: (0 if member.is_owner else 1, member.email),
+        )
+        return render(
+            request,
+            "admin/codepulse/create_admin.html",
+            self._context(request, "Create admin", form, cp_admins=admins),
         )
 
     def random_battle_view(self, request):

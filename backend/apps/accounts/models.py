@@ -1,6 +1,7 @@
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
 
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
@@ -12,9 +13,55 @@ def validate_avatar_size(value):
 
 
 class User(AbstractUser):
+    class Role(models.TextChoices):
+        OWNER = "owner", "Owner"
+        ADMIN = "admin", "Admin"
+        MEMBER = "member", "Member"
+
     email = models.EmailField(unique=True)
+    role = models.CharField(max_length=16, choices=Role.choices, default=Role.MEMBER, db_index=True)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["role"],
+                condition=Q(role="owner"),
+                name="single_owner_account",
+            ),
+        ]
+
+    @property
+    def is_owner(self):
+        return self.role == self.Role.OWNER
+
+    @property
+    def is_control_center_admin(self):
+        return self.role in {self.Role.OWNER, self.Role.ADMIN}
+
+    def save(self, *args, **kwargs):
+        changed = False
+        if self.is_superuser and self.role == self.Role.MEMBER:
+            owners = User.objects.filter(role=self.Role.OWNER)
+            if self.pk:
+                owners = owners.exclude(pk=self.pk)
+            self.role = self.Role.ADMIN if owners.exists() else self.Role.OWNER
+            changed = True
+        if self.role == self.Role.OWNER:
+            if not self.is_staff or not self.is_superuser:
+                self.is_staff = True
+                self.is_superuser = True
+                changed = True
+        elif self.role == self.Role.ADMIN:
+            if not self.is_staff or not self.is_superuser:
+                self.is_staff = True
+                self.is_superuser = True
+                changed = True
+        update_fields = kwargs.get("update_fields")
+        if changed and update_fields is not None:
+            kwargs["update_fields"] = set(update_fields) | {"role", "is_staff", "is_superuser"}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.email

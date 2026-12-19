@@ -20,6 +20,9 @@
     <p class="cp-lead">Manage users, competitions, teams, contests, notifications, and security from one place.</p>
   </div>
   <div class="cp-head-actions">
+    {% if user.is_owner %}
+      <a class="cp-btn" href="{% url 'admin:codepulse_create_admin' %}">Create admin</a>
+    {% endif %}
     <a class="cp-btn" href="{% url 'admin:codepulse_random_battle' %}">Start random battle</a>
     <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_email' %}">Send email / notice</a>
   </div>
@@ -65,6 +68,9 @@
       <span class="cp-muted">Common control panels</span>
     </div>
     <div class="cp-shortcut-grid">
+      {% if user.is_owner %}
+        <a class="cp-shortcut cp-shortcut-accent" href="{% url 'admin:codepulse_create_admin' %}"><strong>Create admin</strong><span>Add a new control center administrator</span></a>
+      {% endif %}
       <a class="cp-shortcut" href="{% url 'admin:accounts_user_changelist' %}"><strong>Users &amp; profiles</strong><span>Verify, edit profiles, ban or delete accounts</span></a>
       <a class="cp-shortcut" href="{% url 'admin:accounts_profile_changelist' %}"><strong>Profile settings</strong><span>Languages, themes, privacy, notifications</span></a>
       <a class="cp-shortcut" href="{% url 'admin:competition_competitionsetting_changelist' %}"><strong>Battle ratings</strong><span>Random battles and problem rating range</span></a>

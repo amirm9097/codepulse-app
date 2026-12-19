@@ -9,7 +9,7 @@
 
 {% block responsive %}
   {{ block.super }}
-  <link rel="stylesheet" href="{% static 'admin/css/codepulse-admin.css' %}?v=11">
+  <link rel="stylesheet" href="{% static 'admin/css/codepulse-admin.css' %}?v=12">
 {% endblock %}
 
 {% block branding %}
@@ -29,7 +29,15 @@
 
 {% block welcome-msg %}
   {% if has_permission %}
-    <span class="cp-welcome">Signed in as <strong>{% firstof user.get_short_name user.get_username %}</strong></span>
+    <span class="cp-welcome">
+      <span class="cp-welcome-label">Signed in as</span>
+      <strong>{{ user.email }}</strong>
+      {% if user.is_owner %}
+        <span class="cp-role-chip cp-role-owner">Owner</span>
+      {% else %}
+        <span class="cp-role-chip cp-role-admin">Admin</span>
+      {% endif %}
+    </span>
   {% endif %}
 {% endblock %}
 

@@ -120,6 +120,7 @@ class AdminCenterTests(TestCase):
             "admin:core_sitemodule_changelist",
             "admin:codepulse_email",
             "admin:codepulse_random_battle",
+            "admin:codepulse_create_admin",
         ]
         for name in names:
             with self.subTest(name=name):

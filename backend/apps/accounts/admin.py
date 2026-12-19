@@ -1,9 +1,15 @@
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
+from django.core.exceptions import PermissionDenied
 from django.utils import timezone
+from django.utils.html import format_html
 
 from .models import Profile, User
 from .views import revoke_user_refresh_tokens
+
+
+def is_owner(user):
+    return getattr(user, "role", None) == User.Role.OWNER
 
 
 class VerifiedUserFilter(admin.SimpleListFilter):
@@ -46,16 +52,17 @@ class CustomUserAdmin(UserAdmin):
     ordering = ("email",)
     list_display = (
         "email", "username", "display_name", "is_verified",
-        "role", "is_active", "joined",
+        "role_badge", "is_active", "joined",
     )
-    list_filter = ("is_staff", "is_superuser", "is_active", VerifiedUserFilter)
+    list_filter = ("role", "is_active", VerifiedUserFilter)
     search_fields = ("email", "username", "first_name", "last_name", "profile__display_name")
     inlines = [ProfileInline]
+    readonly_fields = ("role",)
     actions = ("ban_users", "unban_users")
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         ("Personal info", {"fields": ("username", "first_name", "last_name")}),
-        ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
+        ("Rank & permissions", {"fields": ("role", "is_active", "groups", "user_permissions")}),
         ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = (
@@ -77,23 +84,65 @@ class CustomUserAdmin(UserAdmin):
     def is_verified(self, obj):
         return any(account.is_verified for account in obj.platform_accounts.all())
 
-    @admin.display(description="Role")
-    def role(self, obj):
-        if obj.is_superuser:
-            return "Superuser"
+    @admin.display(description="Rank", ordering="role")
+    def role_badge(self, obj):
+        if is_owner(obj):
+            return format_html('<span class="cp-badge cp-badge-owner">Owner</span>')
+        if obj.role == User.Role.ADMIN:
+            return format_html('<span class="cp-badge cp-badge-admin">Admin</span>')
         if obj.is_staff:
-            return "Staff"
-        return "Member"
+            return format_html('<span class="cp-badge cp-badge-staff">Staff</span>')
+        return format_html('<span class="cp-badge cp-badge-member">Member</span>')
 
     @admin.display(description="Joined", ordering="date_joined")
     def joined(self, obj):
         return timezone.localtime(obj.date_joined).strftime("%b %d, %Y")
 
+    def get_readonly_fields(self, request, obj=None):
+        readonly = tuple(super().get_readonly_fields(request, obj))
+        if obj and is_owner(obj) and not is_owner(request.user):
+            return readonly + (
+                "email", "username", "first_name", "last_name", "role", "is_active",
+                "groups", "user_permissions", "last_login", "date_joined", "password",
+            )
+        return readonly
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and is_owner(obj) and not is_owner(request.user):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and is_owner(obj):
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def save_model(self, request, obj, form, change):
+        if change and obj.pk:
+            previous_role = User.objects.filter(pk=obj.pk).values_list("role", flat=True).first()
+            if previous_role == User.Role.OWNER:
+                if not is_owner(request.user):
+                    raise PermissionDenied("Only the owner can change the owner account.")
+                obj.role = User.Role.OWNER
+        super().save_model(request, obj, form, change)
+
+    def delete_model(self, request, obj):
+        if is_owner(obj):
+            raise PermissionDenied("The owner account cannot be deleted.")
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        protected = list(queryset.filter(role=User.Role.OWNER).values_list("pk", flat=True))
+        if protected:
+            queryset = queryset.exclude(pk__in=protected)
+            self.message_user(request, "The owner account cannot be deleted.", messages.WARNING)
+        super().delete_queryset(request, queryset)
+
     @admin.action(description="Ban selected users (disable sign-in and revoke tokens)")
     def ban_users(self, request, queryset):
         banned = skipped = 0
         for user in queryset:
-            if user.pk == request.user.pk:
+            if user.pk == request.user.pk or is_owner(user):
                 skipped += 1
                 continue
             if user.is_active:
@@ -103,12 +152,12 @@ class CustomUserAdmin(UserAdmin):
             banned += 1
         text = f"{banned} user(s) banned."
         if skipped:
-            text += f" {skipped} skipped (you cannot ban yourself)."
+            text += f" {skipped} skipped (you cannot ban yourself or the owner)."
         self.message_user(request, text, messages.SUCCESS if banned else messages.WARNING)
 
     @admin.action(description="Unban selected users (enable sign-in)")
     def unban_users(self, request, queryset):
-        updated = queryset.update(is_active=True)
+        updated = queryset.exclude(role=User.Role.OWNER).update(is_active=True)
         self.message_user(request, f"{updated} user(s) unbanned.", messages.SUCCESS)
 
 

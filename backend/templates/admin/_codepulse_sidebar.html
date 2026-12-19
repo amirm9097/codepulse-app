@@ -15,6 +15,9 @@
 
     <div class="cp-nav-section">
       <p class="cp-nav-heading">Tools</p>
+      {% if user.is_owner %}
+        <a class="cp-nav-link" href="{% url 'admin:codepulse_create_admin' %}"><span class="cp-nav-icon">＋</span> Create admin</a>
+      {% endif %}
       <a class="cp-nav-link" href="{% url 'admin:core_sitemodule_changelist' %}"><span class="cp-nav-icon">⏻</span> Website sections</a>
       <a class="cp-nav-link" href="{% url 'admin:codepulse_random_battle' %}"><span class="cp-nav-icon">⚔</span> Start random battle</a>
       <a class="cp-nav-link" href="{% url 'admin:codepulse_email' %}"><span class="cp-nav-icon">✉</span> Send email / notice</a>
@@ -90,6 +93,6 @@
   <div class="cp-sidebar-footer">
     <span>CODEPULSE Control Center</span>
     <span class="cp-sidebar-dot" aria-hidden="true"></span>
-    <span>Superuser only</span>
+    <span>{% if user.is_owner %}Owner access{% else %}Admin access{% endif %}</span>
   </div>
 </aside>

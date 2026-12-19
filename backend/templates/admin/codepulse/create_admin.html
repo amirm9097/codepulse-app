@@ -1,0 +1,78 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
+
+{% block content_title %}<h1>Create admin</h1>{% endblock %}
+
+{% block content %}
+<div class="cp-tool-layout">
+  <div class="cp-panel cp-form-card">
+    <p class="cp-lead">Create a new administrator account. Admins can manage users, competitions, and site content, but they cannot change, ban, or delete the Owner.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="cp-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <fieldset class="cp-fieldset">
+        <legend>Account details</legend>
+        <div class="cp-field">
+          {{ form.email.label_tag }} {{ form.email }}
+          {% for error in form.email.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="cp-field">
+          {{ form.username.label_tag }} {{ form.username }}
+          <small class="cp-help">{{ form.username.help_text }}</small>
+          {% for error in form.username.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="cp-fieldset">
+        <legend>Password</legend>
+        <div class="cp-field">
+          {{ form.password1.label_tag }} {{ form.password1 }}
+          <small class="cp-help">{{ form.password1.help_text }}</small>
+          {% for error in form.password1.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="cp-field">
+          {{ form.password2.label_tag }} {{ form.password2 }}
+          {% for error in form.password2.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+      </fieldset>
+      <div class="cp-form-actions">
+        <button class="cp-btn cp-btn-primary" type="submit">Create admin account</button>
+        <a class="cp-btn" href="{% url 'admin:accounts_user_changelist' %}">View all users</a>
+      </div>
+    </form>
+  </div>
+
+  <aside class="cp-panel cp-help-card">
+    <div class="cp-panel-head">
+      <h2>Control center team</h2>
+      <span class="cp-muted">{{ cp_admins|length }} account(s)</span>
+    </div>
+    <ul class="cp-team-list">
+      {% for member in cp_admins %}
+        <li>
+          <span class="cp-team-avatar" aria-hidden="true">{{ member.email|slice:":1"|upper }}</span>
+          <div class="cp-team-copy">
+            <strong>{{ member.email }}</strong>
+            <small>Joined {{ member.date_joined|date:"M j, Y" }}</small>
+          </div>
+          {% if member.is_owner %}
+            <span class="cp-badge cp-badge-owner">Owner</span>
+          {% else %}
+            <span class="cp-badge cp-badge-admin">Admin</span>
+          {% endif %}
+        </li>
+      {% empty %}
+        <li class="cp-empty">No control center accounts yet.</li>
+      {% endfor %}
+    </ul>
+    <h2>Role protection</h2>
+    <ul class="cp-help-list">
+      <li>Only the Owner can create new admin accounts.</li>
+      <li>Admins cannot edit the Owner account, change the Owner rank, ban the Owner, or delete the Owner.</li>
+      <li>The Owner account cannot be deleted or demoted.</li>
+      <li>Give each admin a unique password. Never share admin accounts.</li>
+    </ul>
+  </aside>
+</div>
+{% endblock %}
