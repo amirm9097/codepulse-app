@@ -62,5 +62,34 @@
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") document.body.classList.remove("cp-nav-open");
     });
+
+    // Destructive actions need one clear confirmation.
+    document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+      form.addEventListener("submit", function (event) {
+        if (!window.confirm(form.getAttribute("data-confirm") || "Are you sure?")) {
+          event.preventDefault();
+        }
+      });
+    });
+
+    // Admin access checkboxes: select all / clear all inside one admin card.
+    document.querySelectorAll("[data-cp-check-all]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var form = button.closest("form");
+        if (!form) return;
+        form.querySelectorAll('input[type="checkbox"][name="sections"]').forEach(function (box) {
+          box.checked = true;
+        });
+      });
+    });
+    document.querySelectorAll("[data-cp-check-none]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var form = button.closest("form");
+        if (!form) return;
+        form.querySelectorAll('input[type="checkbox"][name="sections"]').forEach(function (box) {
+          box.checked = false;
+        });
+      });
+    });
   });
 })();

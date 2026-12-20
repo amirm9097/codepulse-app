@@ -20,6 +20,7 @@ class User(AbstractUser):
 
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=16, choices=Role.choices, default=Role.MEMBER, db_index=True)
+    admin_sections = models.JSONField(default=list, blank=True)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]
 
@@ -39,6 +40,14 @@ class User(AbstractUser):
     @property
     def is_control_center_admin(self):
         return self.role in {self.Role.OWNER, self.Role.ADMIN}
+
+    def allowed_admin_sections(self):
+        from apps.core.admin_sections import sections_for_user
+
+        return sections_for_user(self)
+
+    def has_admin_section(self, section):
+        return section in self.allowed_admin_sections()
 
     def save(self, *args, **kwargs):
         changed = False

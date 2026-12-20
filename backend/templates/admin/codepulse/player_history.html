@@ -1,0 +1,210 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="cp-page-head">
+  <div>
+    <p class="cp-eyebrow">Players / History</p>
+    <h1>Player history</h1>
+    <p class="cp-lead">Find a player, review their competition history, and delete it when needed. Deleting history cannot be undone.</p>
+  </div>
+</div>
+
+<div class="cp-split-layout">
+  <section class="cp-panel cp-player-picker">
+    <div class="cp-panel-head">
+      <h2>Find a player</h2>
+    </div>
+    <form method="get" class="cp-filter-form cp-filter-stack" role="search">
+      <div class="cp-field">
+        <label for="cp-player-q">Email, username, or display name</label>
+        <input id="cp-player-q" type="search" name="q" value="{{ query }}" placeholder="Search players…">
+      </div>
+      <button class="cp-btn cp-btn-primary" type="submit">Search</button>
+    </form>
+    <ul class="cp-player-list">
+      {% for player in players %}
+        <li>
+          <a class="cp-player-link {% if selected and selected.pk == player.pk %}is-active{% endif %}" href="{% url 'admin:codepulse_player_history' %}?user={{ player.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}">
+            <span class="cp-team-avatar" aria-hidden="true">{{ player.email|slice:":1"|upper }}</span>
+            <span class="cp-player-copy">
+              <strong>{{ player.email }}</strong>
+              <small>{{ player.username }}{% if player.role == 'owner' %} · Owner{% elif player.role == 'admin' %} · Admin{% endif %}</small>
+            </span>
+          </a>
+        </li>
+      {% empty %}
+        <li class="cp-empty">No players found.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <div class="cp-stack">
+    {% if not selected %}
+      <section class="cp-panel cp-empty-panel">
+        <p class="cp-empty">Choose a player on the left to see and manage their history.</p>
+      </section>
+    {% else %}
+      <section class="cp-panel">
+        <div class="cp-panel-head">
+          <div class="cp-account-head">
+            <span class="cp-team-avatar cp-team-avatar-lg" aria-hidden="true">{{ selected.email|slice:":1"|upper }}</span>
+            <div>
+              <h2>{{ selected.email }}</h2>
+              <span class="cp-muted">@{{ selected.username }} · joined {{ selected.date_joined|date:"M j, Y" }}{% if not selected.is_active %} · disabled{% endif %}</span>
+            </div>
+          </div>
+          {% if selected.is_owner %}
+            <span class="cp-badge cp-badge-owner">Owner</span>
+          {% elif selected.role == 'admin' %}
+            <span class="cp-badge cp-badge-admin">Admin</span>
+          {% else %}
+            <span class="cp-badge cp-badge-member">Member</span>
+          {% endif %}
+        </div>
+        <div class="cp-mini-stats">
+          <div><span>Battles</span><strong>{{ counts.battles }}</strong></div>
+          <div><span>Tournament entries</span><strong>{{ counts.tournaments }}</strong></div>
+          <div><span>Trophies</span><strong>{{ counts.trophies }}</strong></div>
+          <div><span>Team submissions</span><strong>{{ counts.team_submissions }}</strong></div>
+          <div><span>Contests</span><strong>{{ counts.contests }}</strong></div>
+          <div><span>Rating points</span><strong>{{ counts.rating_points }}</strong></div>
+        </div>
+
+        {% if selected.is_owner and not user.is_owner %}
+          <p class="cp-notice">Only the Owner can delete the Owner's history.</p>
+        {% else %}
+          <div class="cp-history-actions">
+            <form method="post" data-confirm="Delete this player's battle history?">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ selected.pk }}">
+              <input type="hidden" name="action" value="battles">
+              <button class="cp-btn cp-btn-danger cp-btn-sm" type="submit">Delete battles ({{ counts.battles }})</button>
+            </form>
+            <form method="post" data-confirm="Delete this player's tournament history, trophies, and match entries?">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ selected.pk }}">
+              <input type="hidden" name="action" value="tournaments">
+              <button class="cp-btn cp-btn-danger cp-btn-sm" type="submit">Delete tournament history ({{ counts.tournaments }})</button>
+            </form>
+            <form method="post" data-confirm="Delete this player's team submission history?">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ selected.pk }}">
+              <input type="hidden" name="action" value="teams">
+              <button class="cp-btn cp-btn-danger cp-btn-sm" type="submit">Delete team history ({{ counts.team_submissions }})</button>
+            </form>
+            <form method="post" data-confirm="Delete this player's contest and rating history?">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ selected.pk }}">
+              <input type="hidden" name="action" value="contests">
+              <button class="cp-btn cp-btn-danger cp-btn-sm" type="submit">Delete contest history ({{ counts.contests }})</button>
+            </form>
+            <form method="post" data-confirm="Delete ALL competition history for this player? This cannot be undone.">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ selected.pk }}">
+              <input type="hidden" name="action" value="all">
+              <button class="cp-btn cp-btn-danger" type="submit">Delete all history</button>
+            </form>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="cp-panel cp-table-panel">
+        <div class="cp-panel-head"><h2>Tournament history</h2><span class="cp-muted">Latest {{ registrations|length }}</span></div>
+        {% if not registrations %}
+          <p class="cp-empty">No tournament history.</p>
+        {% else %}
+          <div class="cp-table-wrap">
+            <table class="cp-data-table">
+              <thead><tr><th>Competition</th><th>Type</th><th>Status</th><th>W/L/D</th><th>Rank / change</th></tr></thead>
+              <tbody>
+                {% for registration in registrations %}
+                  <tr>
+                    <td>{{ registration.tournament.name }}</td>
+                    <td>{{ registration.tournament.get_format_display }}</td>
+                    <td>{{ registration.tournament.get_status_display }}</td>
+                    <td class="cp-number">{{ registration.wins }}/{{ registration.losses }}/{{ registration.draws }}</td>
+                    <td class="cp-number">{% if registration.final_rank %}#{{ registration.final_rank }} ({% if registration.rating_delta > 0 %}+{% endif %}{{ registration.rating_delta }}){% else %}—{% endif %}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="cp-panel cp-table-panel">
+        <div class="cp-panel-head"><h2>Battle history</h2><span class="cp-muted">Latest {{ battles|length }}</span></div>
+        {% if not battles %}
+          <p class="cp-empty">No battle history.</p>
+        {% else %}
+          <div class="cp-table-wrap">
+            <table class="cp-data-table">
+              <thead><tr><th>Players</th><th>Problem</th><th>Status</th><th>Winner</th><th>Date</th></tr></thead>
+              <tbody>
+                {% for battle in battles %}
+                  <tr>
+                    <td>{{ battle.player1.email }} <span class="cp-vs">vs</span> {{ battle.player2.email }}</td>
+                    <td>{{ battle.problem_title|default:"—" }}</td>
+                    <td>{{ battle.get_status_display }}</td>
+                    <td>{{ battle.winner.email|default:"—" }}</td>
+                    <td class="cp-date">{{ battle.created_at|date:"M j, Y H:i" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="cp-panel cp-table-panel">
+        <div class="cp-panel-head"><h2>Trophies &amp; team history</h2></div>
+        <div class="cp-two-col">
+          <div>
+            <h3 class="cp-mini-title">Trophies</h3>
+            {% if not trophies %}<p class="cp-empty">No trophies.</p>{% else %}
+              <ul class="cp-chip-list">
+                {% for trophy in trophies %}<li class="cp-chip"><strong>{{ trophy.get_kind_display }}</strong> · {{ trophy.tournament.name }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+          <div>
+            <h3 class="cp-mini-title">Team submissions</h3>
+            {% if not team_submissions %}<p class="cp-empty">No team submissions.</p>{% else %}
+              <ul class="cp-chip-list">
+                {% for submission in team_submissions %}<li class="cp-chip"><strong>{{ submission.team.name }}</strong> · {{ submission.competition.name }} · {{ submission.problem_external_id }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+
+      <section class="cp-panel cp-table-panel">
+        <div class="cp-panel-head"><h2>Contest &amp; rating history</h2></div>
+        <div class="cp-two-col">
+          <div>
+            <h3 class="cp-mini-title">Contests</h3>
+            {% if not contests %}<p class="cp-empty">No contests.</p>{% else %}
+              <ul class="cp-chip-list">
+                {% for contest in contests %}<li class="cp-chip"><strong>{{ contest.name }}</strong> · {{ contest.start_at|date:"M j, Y" }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+          <div>
+            <h3 class="cp-mini-title">Rating points</h3>
+            {% if not rating_points %}<p class="cp-empty">No rating history.</p>{% else %}
+              <ul class="cp-chip-list">
+                {% for point in rating_points %}<li class="cp-chip"><strong>{{ point.rating }}</strong> · {{ point.platform }} · {{ point.recorded_at|date:"M j, Y" }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

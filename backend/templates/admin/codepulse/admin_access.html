@@ -1,0 +1,87 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="cp-page-head">
+  <div>
+    <p class="cp-eyebrow">Owner tools / Access control</p>
+    <h1>Admin access</h1>
+    <p class="cp-lead">Choose which parts of the control center each admin can open. The Owner always has full access. Access is checked on every page, not only hidden in the menu.</p>
+  </div>
+  <div class="cp-head-actions">
+    <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_create_admin' %}">Create admin</a>
+  </div>
+</div>
+
+<div class="cp-tool-layout">
+  <div class="cp-stack">
+    {% for card in admin_cards %}
+      <section class="cp-panel cp-access-card">
+        <div class="cp-panel-head">
+          <div class="cp-account-head">
+            <span class="cp-team-avatar" aria-hidden="true">{{ card.user.email|slice:":1"|upper }}</span>
+            <div>
+              <h2>{{ card.user.email }}</h2>
+              <span class="cp-muted">{{ card.sections|length }} of {{ section_defs|length }} sections · joined {{ card.user.date_joined|date:"M j, Y" }}{% if not card.user.is_active %} · disabled{% endif %}</span>
+            </div>
+          </div>
+          <span class="cp-badge cp-badge-admin">Admin</span>
+        </div>
+        <form method="post" class="cp-access-form">
+          {% csrf_token %}
+          <input type="hidden" name="user_id" value="{{ card.user.pk }}">
+          <div class="cp-access-grid">
+            {% for key, label, description, icon in section_defs %}
+              <label class="cp-access-option">
+                <input type="checkbox" name="sections" value="{{ key }}" {% if key in card.sections %}checked{% endif %}>
+                <span class="cp-access-icon" aria-hidden="true">{{ icon }}</span>
+                <span class="cp-access-copy">
+                  <strong>{{ label }}</strong>
+                  <small>{{ description }}</small>
+                </span>
+              </label>
+            {% endfor %}
+          </div>
+          <div class="cp-form-actions">
+            <button class="cp-btn cp-btn-primary" type="submit">Save access</button>
+            <button class="cp-btn" type="button" data-cp-check-all>Select all</button>
+            <button class="cp-btn" type="button" data-cp-check-none>Clear all</button>
+          </div>
+        </form>
+      </section>
+    {% empty %}
+      <section class="cp-panel">
+        <p class="cp-empty">No admin accounts yet. Use <a href="{% url 'admin:codepulse_create_admin' %}">Create admin</a> to add one.</p>
+      </section>
+    {% endfor %}
+  </div>
+
+  <aside class="cp-panel cp-help-card">
+    <h2>Owner accounts</h2>
+    <ul class="cp-team-list">
+      {% for member in owners %}
+        <li>
+          <span class="cp-team-avatar" aria-hidden="true">{{ member.email|slice:":1"|upper }}</span>
+          <div class="cp-team-copy">
+            <strong>{{ member.email }}</strong>
+            <small>Full access to every section</small>
+          </div>
+          <span class="cp-badge cp-badge-owner">Owner</span>
+        </li>
+      {% endfor %}
+    </ul>
+    <h2>Access rules</h2>
+    <ul class="cp-help-list">
+      <li>The Owner always has full access and cannot be limited.</li>
+      <li>Each admin sees only the menu items and pages for the sections you grant.</li>
+      <li>Direct links to blocked sections return "Permission denied".</li>
+      <li>Only the Owner can create admins, change admin access, edit admins, or delete admins.</li>
+      <li>Changes take effect on the next page load of that admin.</li>
+    </ul>
+  </aside>
+</div>
+{% endblock %}

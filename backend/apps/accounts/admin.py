@@ -12,6 +12,11 @@ def is_owner(user):
     return getattr(user, "role", None) == User.Role.OWNER
 
 
+def is_control_center_account(user):
+    """Owner and admin accounts are managed only by the owner."""
+    return getattr(user, "role", None) in {User.Role.OWNER, User.Role.ADMIN}
+
+
 class VerifiedUserFilter(admin.SimpleListFilter):
     title = "Codeforces verification"
     parameter_name = "verified"
@@ -52,7 +57,7 @@ class CustomUserAdmin(UserAdmin):
     ordering = ("email",)
     list_display = (
         "email", "username", "display_name", "is_verified",
-        "role_badge", "is_active", "joined",
+        "role_badge", "access_badge", "is_active", "joined",
     )
     list_filter = ("role", "is_active", VerifiedUserFilter)
     search_fields = ("email", "username", "first_name", "last_name", "profile__display_name")
@@ -94,48 +99,82 @@ class CustomUserAdmin(UserAdmin):
             return format_html('<span class="cp-badge cp-badge-staff">Staff</span>')
         return format_html('<span class="cp-badge cp-badge-member">Member</span>')
 
+    @admin.display(description="Access", ordering="role")
+    def access_badge(self, obj):
+        if is_owner(obj):
+            return format_html('<span class="cp-badge cp-badge-owner">All sections</span>')
+        if obj.role == User.Role.ADMIN:
+            count = len(obj.allowed_admin_sections())
+            return format_html(
+                '<span class="cp-badge cp-badge-admin">{} section(s)</span>',
+                count,
+            )
+        return "—"
+
     @admin.display(description="Joined", ordering="date_joined")
     def joined(self, obj):
         return timezone.localtime(obj.date_joined).strftime("%b %d, %Y")
 
+    def _is_protected_from(self, request, obj):
+        """The owner and admin accounts are managed only by the owner."""
+        if obj is None:
+            return False
+        return is_control_center_account(obj) and not is_owner(request.user)
+
     def get_readonly_fields(self, request, obj=None):
         readonly = tuple(super().get_readonly_fields(request, obj))
-        if obj and is_owner(obj) and not is_owner(request.user):
+        if self._is_protected_from(request, obj):
             return readonly + (
                 "email", "username", "first_name", "last_name", "role", "is_active",
                 "groups", "user_permissions", "last_login", "date_joined", "password",
             )
         return readonly
 
+    def has_view_permission(self, request, obj=None):
+        if self._is_protected_from(request, obj):
+            return False
+        return super().has_view_permission(request, obj)
+
     def has_change_permission(self, request, obj=None):
-        if obj is not None and is_owner(obj) and not is_owner(request.user):
+        if self._is_protected_from(request, obj):
             return False
         return super().has_change_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
-        if obj is not None and is_owner(obj):
+        if obj is not None and (is_owner(obj) or self._is_protected_from(request, obj)):
             return False
         return super().has_delete_permission(request, obj)
 
     def save_model(self, request, obj, form, change):
         if change and obj.pk:
-            previous_role = User.objects.filter(pk=obj.pk).values_list("role", flat=True).first()
-            if previous_role == User.Role.OWNER:
+            previous = User.objects.filter(pk=obj.pk).values_list("role", flat=True).first()
+            if previous == User.Role.OWNER:
                 if not is_owner(request.user):
                     raise PermissionDenied("Only the owner can change the owner account.")
                 obj.role = User.Role.OWNER
+            elif previous == User.Role.ADMIN and not is_owner(request.user):
+                raise PermissionDenied("Only the owner can change admin accounts.")
         super().save_model(request, obj, form, change)
 
     def delete_model(self, request, obj):
         if is_owner(obj):
             raise PermissionDenied("The owner account cannot be deleted.")
+        if self._is_protected_from(request, obj):
+            raise PermissionDenied("Only the owner can delete admin accounts.")
         super().delete_model(request, obj)
 
     def delete_queryset(self, request, queryset):
-        protected = list(queryset.filter(role=User.Role.OWNER).values_list("pk", flat=True))
+        protected_roles = [User.Role.OWNER]
+        if not is_owner(request.user):
+            protected_roles.append(User.Role.ADMIN)
+        protected = list(queryset.filter(role__in=protected_roles).values_list("pk", flat=True))
         if protected:
             queryset = queryset.exclude(pk__in=protected)
-            self.message_user(request, "The owner account cannot be deleted.", messages.WARNING)
+            self.message_user(
+                request,
+                "Protected accounts were skipped (only the owner can delete admins).",
+                messages.WARNING,
+            )
         super().delete_queryset(request, queryset)
 
     @admin.action(description="Ban selected users (disable sign-in and revoke tokens)")
@@ -145,6 +184,9 @@ class CustomUserAdmin(UserAdmin):
             if user.pk == request.user.pk or is_owner(user):
                 skipped += 1
                 continue
+            if user.role == User.Role.ADMIN and not is_owner(request.user):
+                skipped += 1
+                continue
             if user.is_active:
                 user.is_active = False
                 user.save(update_fields=["is_active"])
@@ -152,12 +194,15 @@ class CustomUserAdmin(UserAdmin):
             banned += 1
         text = f"{banned} user(s) banned."
         if skipped:
-            text += f" {skipped} skipped (you cannot ban yourself or the owner)."
+            text += f" {skipped} skipped (you cannot ban yourself, the owner, or admins)."
         self.message_user(request, text, messages.SUCCESS if banned else messages.WARNING)
 
     @admin.action(description="Unban selected users (enable sign-in)")
     def unban_users(self, request, queryset):
-        updated = queryset.exclude(role=User.Role.OWNER).update(is_active=True)
+        excluded = [User.Role.OWNER]
+        if not is_owner(request.user):
+            excluded.append(User.Role.ADMIN)
+        updated = queryset.exclude(role__in=excluded).update(is_active=True)
         self.message_user(request, f"{updated} user(s) unbanned.", messages.SUCCESS)
 
 
@@ -170,6 +215,49 @@ class ProfileAdmin(admin.ModelAdmin):
     list_filter = ("preferred_language", "theme", "onboarding_completed", "notify_email", "is_public")
     search_fields = ("user__email", "user__username", "display_name", "country")
     readonly_fields = ("created_at", "updated_at")
+
+    def _is_protected_from(self, request, obj):
+        if obj is None:
+            return False
+        return is_control_center_account(obj.user) and not is_owner(request.user)
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = tuple(super().get_readonly_fields(request, obj))
+        if self._is_protected_from(request, obj):
+            return readonly + tuple(self.fieldsets[0][1].get("fields", ()))
+        return readonly
+
+    def has_view_permission(self, request, obj=None):
+        if self._is_protected_from(request, obj):
+            return False
+        return super().has_view_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        if self._is_protected_from(request, obj):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and (is_owner(obj.user) or self._is_protected_from(request, obj)):
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        protected_roles = [User.Role.OWNER]
+        if not is_owner(request.user):
+            protected_roles.append(User.Role.ADMIN)
+        protected = list(
+            queryset.filter(user__role__in=protected_roles).values_list("pk", flat=True)
+        )
+        if protected:
+            queryset = queryset.exclude(pk__in=protected)
+            self.message_user(
+                request,
+                "Protected profiles were skipped (only the owner can change control center profiles).",
+                messages.WARNING,
+            )
+        super().delete_queryset(request, queryset)
+
     fieldsets = (
         ("Account", {"fields": ("user",)}),
         ("Public profile", {"fields": ("display_name", "bio", "country", "timezone", "avatar")}),

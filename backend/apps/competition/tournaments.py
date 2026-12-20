@@ -107,8 +107,7 @@ def standings(tournament):
 
 
 def _record_result(match, winner):
-    if match.stage != TournamentMatch.Stage.QUALIFICATION:
-        return
+    qualification = match.stage == TournamentMatch.Stage.QUALIFICATION
     for player, outcome in ((match.player1, "p1"), (match.player2, "p2")):
         if not player:
             continue
@@ -117,10 +116,12 @@ def _record_result(match, winner):
             continue
         if winner is None:
             registration.draws += 1
-            registration.points += POINTS_DRAW
+            if qualification:
+                registration.points += POINTS_DRAW
         elif winner.pk == player.pk:
             registration.wins += 1
-            registration.points += POINTS_WIN
+            if qualification:
+                registration.points += POINTS_WIN
         else:
             registration.losses += 1
         registration.save(update_fields=["points", "wins", "losses", "draws"])
@@ -233,6 +234,14 @@ def resolve_match(match):
     if winner is not None:
         return finish_match(match, winner)
     if match.ends_at and match.ends_at <= timezone.now():
+        # A knockout match cannot stay open with no winner. A timeout advances one player.
+        if (
+            match.stage != TournamentMatch.Stage.QUALIFICATION
+            and match.player1_id
+            and match.player2_id
+        ):
+            winner = random.SystemRandom().choice([match.player1, match.player2])
+            return finish_match(match, winner)
         return finish_match(match, None)
     return match
 

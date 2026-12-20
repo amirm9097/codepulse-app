@@ -1,0 +1,155 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="cp-page-head">
+  <div>
+    <p class="cp-eyebrow"><a class="cp-crumb-link" href="{% url 'admin:codepulse_competition_history' %}">Competition history</a> / Edit</p>
+    <h1>{{ cp_tournament.name }}</h1>
+    <p class="cp-lead">Change the competition details. Changes to a finished competition update the record but do not recalculate ratings.</p>
+  </div>
+  <div class="cp-head-actions">
+    <span class="cp-pill cp-pill-indigo">{{ cp_tournament.get_format_display }}</span>
+    <span class="cp-pill cp-pill-{{ cp_tournament.status }}">{{ cp_tournament.get_status_display }}</span>
+  </div>
+</div>
+
+<div class="cp-tool-layout">
+  <div class="cp-stack">
+    <section class="cp-panel cp-form-card">
+      <div class="cp-panel-head">
+        <h2>Competition details</h2>
+        <span class="cp-muted">ID {{ cp_tournament.pk }}</span>
+      </div>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save">
+        {% if form.non_field_errors %}<div class="cp-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="cp-form-grid">
+          {% for field in form %}
+            <div class="cp-field {% if field.name == 'description' %}cp-field-full{% endif %}">
+              {{ field.label_tag }}
+              {{ field }}
+              {% if field.help_text %}<small class="cp-help">{{ field.help_text|safe }}</small>{% endif %}
+              {% for error in field.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="cp-form-actions">
+          <button class="cp-btn cp-btn-primary" type="submit">Save changes</button>
+          <a class="cp-btn" href="{% url 'admin:codepulse_competition_history' %}">Back to history</a>
+        </div>
+      </form>
+    </section>
+
+    <section class="cp-panel cp-table-panel">
+      <div class="cp-panel-head">
+        <h2>Standings</h2>
+        <span class="cp-muted">{{ registrations|length }} player(s)</span>
+      </div>
+      {% if not registrations %}
+        <p class="cp-empty">No players registered.</p>
+      {% else %}
+        <div class="cp-table-wrap">
+          <table class="cp-data-table">
+            <thead>
+              <tr>
+                <th>Player</th>
+                <th>Status</th>
+                {% if cp_tournament.format != 'elimination' %}<th>Points</th>{% endif %}
+                <th>W/L/D</th>
+                {% if cp_tournament.format == 'ranked' %}<th>Final rank</th><th>Rating change</th>{% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for registration in registrations %}
+                <tr>
+                  <td>
+                    <span class="cp-row-title">{{ registration.user.email }}</span>
+                    <small class="cp-row-sub">seed {{ registration.seed }}</small>
+                  </td>
+                  <td><span class="cp-pill cp-pill-gray">{{ registration.get_status_display }}</span></td>
+                  {% if cp_tournament.format != 'elimination' %}<td class="cp-number">{{ registration.points|floatformat:"-2" }}</td>{% endif %}
+                  <td class="cp-number">{{ registration.wins }}/{{ registration.losses }}/{{ registration.draws }}</td>
+                  {% if cp_tournament.format == 'ranked' %}
+                    <td class="cp-number">{{ registration.final_rank|default:"—" }}</td>
+                    <td class="cp-number">{% if registration.final_rank %}{% if registration.rating_delta > 0 %}+{% endif %}{{ registration.rating_delta }}{% else %}—{% endif %}</td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="cp-panel cp-table-panel">
+      <div class="cp-panel-head">
+        <h2>Matches</h2>
+        <span class="cp-muted">{{ matches|length }} match(es)</span>
+      </div>
+      {% if not matches %}
+        <p class="cp-empty">No matches. This competition may not have started yet.</p>
+      {% else %}
+        <div class="cp-table-wrap">
+          <table class="cp-data-table">
+            <thead>
+              <tr>
+                <th>Slot</th>
+                <th>Players</th>
+                <th>Problem</th>
+                <th>Winner</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for match in matches %}
+                <tr>
+                  <td class="cp-number">{{ match.get_stage_display|slice:":3" }} R{{ match.round }}.{{ match.position }}</td>
+                  <td>{{ match.player1.email|default:"—" }} <span class="cp-vs">vs</span> {{ match.player2.email|default:"—" }}</td>
+                  <td>{{ match.problem_title|default:"—" }}</td>
+                  <td>{{ match.winner.email|default:"—" }}</td>
+                  <td><span class="cp-pill cp-pill-gray">{{ match.get_status_display }}</span></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </section>
+
+    {% if trophies %}
+      <section class="cp-panel">
+        <div class="cp-panel-head"><h2>Trophies</h2></div>
+        <ul class="cp-chip-list">
+          {% for trophy in trophies %}
+            <li class="cp-chip"><strong>{{ trophy.get_kind_display }}</strong> · {{ trophy.user.email }}</li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </div>
+
+  <aside class="cp-panel cp-help-card">
+    <h2>History tools</h2>
+    <ul class="cp-help-list">
+      <li>Editing the record does not change submitted results, trophies, or ratings.</li>
+      <li>Deleting a competition removes its registrations, matches, and trophies.</li>
+      <li>To remove one player's history, use <a href="{% url 'admin:codepulse_player_history' %}">Player history</a>.</li>
+    </ul>
+    <div class="cp-danger-zone">
+      <h2>Delete competition</h2>
+      <p class="cp-muted">This deletes the competition and all of its registrations, matches, and trophies. This cannot be undone.</p>
+      <form method="post" data-confirm="Delete this competition and all of its history? This cannot be undone.">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="delete">
+        <button class="cp-btn cp-btn-danger" type="submit">Delete competition</button>
+      </form>
+    </div>
+  </aside>
+</div>
+{% endblock %}

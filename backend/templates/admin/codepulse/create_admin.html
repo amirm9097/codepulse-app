@@ -8,7 +8,7 @@
 {% block content %}
 <div class="cp-tool-layout">
   <div class="cp-panel cp-form-card">
-    <p class="cp-lead">Create a new administrator account. Admins can manage users, competitions, and site content, but they cannot change, ban, or delete the Owner.</p>
+    <p class="cp-lead">Create a new administrator account and choose which parts of the control center it can open. Admins cannot change, ban, or delete the Owner or other admin accounts.</p>
     <form method="post" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}<div class="cp-form-errors">{{ form.non_field_errors }}</div>{% endif %}
@@ -34,6 +34,14 @@
         <div class="cp-field">
           {{ form.password2.label_tag }} {{ form.password2 }}
           {% for error in form.password2.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="cp-fieldset">
+        <legend>Control center access</legend>
+        <div class="cp-field cp-checkbox-field">
+          {{ form.sections.label_tag }} {{ form.sections }}
+          <small class="cp-help">{{ form.sections.help_text }}</small>
+          {% for error in form.sections.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
         </div>
       </fieldset>
       <div class="cp-form-actions">
@@ -68,9 +76,10 @@
     </ul>
     <h2>Role protection</h2>
     <ul class="cp-help-list">
-      <li>Only the Owner can create new admin accounts.</li>
-      <li>Admins cannot edit the Owner account, change the Owner rank, ban the Owner, or delete the Owner.</li>
+      <li>Only the Owner can create new admin accounts and change admin access.</li>
+      <li>Admins cannot edit, ban, or delete the Owner or other admin accounts.</li>
       <li>The Owner account cannot be deleted or demoted.</li>
+      <li>Each admin sees only the sections you select.</li>
       <li>Give each admin a unique password. Never share admin accounts.</li>
     </ul>
   </aside>

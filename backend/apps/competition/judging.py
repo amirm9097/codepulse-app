@@ -32,7 +32,10 @@ def accepted_at(handle, external_id, after=None):
     `after` limits the search to recent submissions. Leave it empty to accept
     an older solve, which the daily check needs.
     """
-    submissions = fetch_user_status(handle, cache_seconds=0)
+    try:
+        submissions = fetch_user_status(handle, cache_seconds=0)
+    except CodeforcesError as exc:
+        raise JudgingError(str(exc)) from exc
     after_ts = int(after.timestamp()) if after else 0
     best = None
     for submission in submissions:

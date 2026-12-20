@@ -5,9 +5,13 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.competition.battles import eligible_verified_users
+from apps.competition.models import Tournament
 from apps.notifications.models import NotificationPreference
+
+from .admin_sections import ALL_SECTION_KEYS, SECTION_DEFS
 
 User = get_user_model()
 
@@ -91,6 +95,14 @@ class CreateAdminForm(forms.Form):
         help_text="Use at least 10 characters with letters, numbers, and symbols.",
     )
     password2 = forms.CharField(label="Confirm password", widget=forms.PasswordInput)
+    sections = forms.MultipleChoiceField(
+        choices=[(key, label) for key, label, _description, _icon in SECTION_DEFS],
+        initial=ALL_SECTION_KEYS,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label="Control center access",
+        help_text="Choose the parts of the control center this admin can open. The Owner can change this later.",
+    )
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
@@ -137,6 +149,7 @@ class CreateAdminForm(forms.Form):
             is_staff=True,
             is_superuser=True,
             is_active=True,
+            admin_sections=list(self.cleaned_data.get("sections") or []),
         )
 
 
@@ -194,4 +207,72 @@ class RandomCompetitionForm(forms.Form):
             self.add_error("players", "Choose at least two players, or leave blank for random players.")
         if not cleaned.get("rounds"):
             cleaned["rounds"] = 3
+        return cleaned
+
+
+class CompetitionEditForm(forms.ModelForm):
+    """Edit a tournament from the competition history page."""
+
+    starts_at = forms.DateTimeField(
+        label="Start time",
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M"],
+    )
+    registration_deadline = forms.DateTimeField(
+        label="Registration deadline",
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M"],
+    )
+
+    class Meta:
+        model = Tournament
+        fields = (
+            "name",
+            "description",
+            "format",
+            "status",
+            "max_players",
+            "qualification_rounds",
+            "qualifiers",
+            "round_minutes",
+            "current_round",
+            "starts_at",
+            "registration_deadline",
+        )
+        labels = {
+            "current_round": "Current round",
+            "round_minutes": "Minutes per round",
+            "max_players": "Maximum players",
+            "qualification_rounds": "Qualification rounds",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            for name in ("starts_at", "registration_deadline"):
+                value = getattr(self.instance, name, None)
+                if value:
+                    self.initial[name] = timezone.localtime(value).strftime("%Y-%m-%dT%H:%M")
+
+    def clean(self):
+        cleaned = super().clean()
+        fmt = cleaned.get("format")
+        qualifiers = cleaned.get("qualifiers")
+        max_players = cleaned.get("max_players")
+        rounds = cleaned.get("qualification_rounds")
+        minutes = cleaned.get("round_minutes")
+        current_round = cleaned.get("current_round")
+        if qualifiers is not None:
+            if fmt == Tournament.Format.STANDARD and qualifiers not in (2, 4, 8):
+                self.add_error("qualifiers", "Standard tournaments need 2, 4, or 8 qualifiers.")
+            elif fmt != Tournament.Format.STANDARD and qualifiers not in (0, 2, 4, 8):
+                self.add_error("qualifiers", "Use 0, 2, 4, or 8 qualifiers.")
+        if max_players is not None and not 2 <= max_players <= 64:
+            self.add_error("max_players", "Use between 2 and 64 players.")
+        if rounds is not None and not 0 <= rounds <= 7:
+            self.add_error("qualification_rounds", "Use between 0 and 7 rounds.")
+        if minutes is not None and not 15 <= minutes <= 120:
+            self.add_error("round_minutes", "Use between 15 and 120 minutes.")
+        if current_round is not None and not 0 <= current_round <= 20:
+            self.add_error("current_round", "Use between 0 and 20.")
         return cleaned

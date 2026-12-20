@@ -1,0 +1,101 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="cp-page-head">
+  <div>
+    <p class="cp-eyebrow">Competition / History</p>
+    <h1>Competition history</h1>
+    <p class="cp-lead">See every competition, its format, status, players, and matches. Open a competition to change its details or delete it.</p>
+  </div>
+  <div class="cp-head-actions">
+    {% if 'random_competition' in cp_sections %}
+      <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_random_competition' %}">Start random competition</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="cp-panel cp-filter-panel">
+  <form method="get" class="cp-filter-form" role="search">
+    <div class="cp-field">
+      <label for="cp-history-q">Search</label>
+      <input id="cp-history-q" type="search" name="q" value="{{ query }}" placeholder="Name or slug">
+    </div>
+    <div class="cp-field">
+      <label for="cp-history-format">Type</label>
+      <select id="cp-history-format" name="format">
+        <option value="">All types</option>
+        {% for value, label in format_choices %}
+          <option value="{{ value }}" {% if chosen_format == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="cp-field">
+      <label for="cp-history-status">Status</label>
+      <select id="cp-history-status" name="status">
+        <option value="">All statuses</option>
+        {% for value, label in status_choices %}
+          <option value="{{ value }}" {% if chosen_status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="cp-filter-actions">
+      <button class="cp-btn cp-btn-primary" type="submit">Filter</button>
+      <a class="cp-btn" href="{% url 'admin:codepulse_competition_history' %}">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="cp-panel cp-table-panel">
+  <div class="cp-panel-head">
+    <h2>Competitions</h2>
+    <span class="cp-muted">{{ tournaments|length }} shown</span>
+  </div>
+  {% if not tournaments %}
+    <p class="cp-empty">No competitions match this view.</p>
+  {% else %}
+    <div class="cp-table-wrap">
+      <table class="cp-data-table">
+        <thead>
+          <tr>
+            <th>Competition</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Round</th>
+            <th>Players</th>
+            <th>Matches</th>
+            <th>Starts</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for tournament in tournaments %}
+            <tr>
+              <td>
+                <a class="cp-row-title" href="{% url 'admin:codepulse_competition_edit' tournament.pk %}">{{ tournament.name }}</a>
+                <small class="cp-row-sub">{{ tournament.slug }}</small>
+              </td>
+              <td><span class="cp-pill cp-pill-indigo">{{ tournament.get_format_display }}</span></td>
+              <td><span class="cp-pill cp-pill-{{ tournament.status }}">{{ tournament.get_status_display }}</span></td>
+              <td class="cp-number">{{ tournament.current_round }}</td>
+              <td class="cp-number">{{ tournament.participant_count }}</td>
+              <td class="cp-number">{{ tournament.match_count }}</td>
+              <td class="cp-date">{{ tournament.starts_at|date:"M j, Y H:i" }}</td>
+              <td class="cp-row-actions">
+                <a class="cp-btn cp-btn-sm cp-btn-primary" href="{% url 'admin:codepulse_competition_edit' tournament.pk %}">Edit</a>
+                {% if 'competition' in cp_sections %}
+                  <a class="cp-btn cp-btn-sm" href="{% url 'admin:competition_tournament_change' tournament.pk %}">Admin form</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

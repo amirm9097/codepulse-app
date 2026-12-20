@@ -7,6 +7,7 @@ import { ArrowLeft, ExternalLink, Medal, Swords } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
@@ -16,6 +17,7 @@ import type { TournamentDetail } from "@/lib/types";
 export default function TournamentDetailPage() {
   const params = useParams<{ slug: string }>();
   const { t, language } = useI18n();
+  const { user } = useAuth();
   const { toast } = useToast();
   const { data, error, loading, reload } = useApiResource<TournamentDetail>(
     params?.slug ? `/tournaments/${params.slug}/` : null,
@@ -101,9 +103,11 @@ export default function TournamentDetailPage() {
       {data.my_registration && (
         <div className="card mt-5 grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
           {[
-            { label: t("tournaments.points"), value: data.my_registration.points },
+            ...(tournament.format === "elimination"
+              ? []
+              : [{ label: t("tournaments.points"), value: data.my_registration.points }]),
             { label: t("leaderboard.battles"), value: data.my_registration.wins },
-            { label: t("recaps.solved"), value: data.my_registration.losses },
+            { label: t("tournaments.losses"), value: data.my_registration.losses },
             { label: t("battles.draw"), value: data.my_registration.draws },
           ].map((row) => (
             <div key={row.label}>
@@ -122,9 +126,9 @@ export default function TournamentDetailPage() {
               <tr>
                 <th>{t("leaderboard.rank")}</th>
                 <th>{t("leaderboard.player")}</th>
-                <th>{t("tournaments.points")}</th>
+                {tournament.format !== "elimination" && <th>{t("tournaments.points")}</th>}
                 <th>W/L/D</th>
-                <th>{t("tournaments.buchholz")}</th>
+                {tournament.format !== "elimination" && <th>{t("tournaments.buchholz")}</th>}
                 {tournament.format === "ranked" && <th>{t("tournaments.ratingChange")}</th>}
               </tr>
             </thead>
@@ -133,9 +137,13 @@ export default function TournamentDetailPage() {
                 <tr key={row.user_id}>
                   <td className="font-mono text-[11px]">{row.rank}</td>
                   <td className="text-xs">{row.display_name}</td>
-                  <td className="text-xs font-semibold">{formatNumber(row.points, language)}</td>
+                  {tournament.format !== "elimination" && (
+                    <td className="text-xs font-semibold">{formatNumber(row.points, language)}</td>
+                  )}
                   <td className="text-xs">{row.wins}/{row.losses}/{row.draws}</td>
-                  <td className="text-xs">{formatNumber(row.buchholz, language)}</td>
+                  {tournament.format !== "elimination" && (
+                    <td className="text-xs">{formatNumber(row.buchholz, language)}</td>
+                  )}
                   {tournament.format === "ranked" && (
                     <td
                       className="font-mono text-[11px] font-semibold"
@@ -185,7 +193,8 @@ export default function TournamentDetailPage() {
                       <Badge tone={match.status === "running" ? "green" : match.status === "finished" ? "gray" : "amber"}>
                         {match.status === "bye" ? "BYE" : match.status}
                       </Badge>
-                      {match.status === "running" && (
+                      {match.status === "running" &&
+                        (user?.id === match.player1 || user?.id === match.player2) && (
                         <button className="btn btn-outline btn-sm" disabled={busy === String(match.id)} onClick={() => void verify(match.id)}>
                           {t("tournaments.verify")}
                         </button>

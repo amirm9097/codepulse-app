@@ -122,6 +122,9 @@ class AdminCenterTests(TestCase):
             "admin:codepulse_email",
             "admin:codepulse_random_competition",
             "admin:codepulse_create_admin",
+            "admin:codepulse_admin_access",
+            "admin:codepulse_competition_history",
+            "admin:codepulse_player_history",
         ]
         for name in names:
             with self.subTest(name=name):
@@ -239,6 +242,36 @@ class AdminCenterTests(TestCase):
         # Running a second close on a finished event must not add rating again.
         tournament.refresh_from_db()
         self.assertEqual(profiles[registrations[0].user_id].rating, 1232)
+
+    @patch("apps.competition.tournaments.choose_problem", return_value=[PROBLEM])
+    @patch("apps.competition.tournaments.accepted_at", return_value=None)
+    def test_elimination_timeout_advances_a_winner(self, _accepted, _choose):
+        players = [make_user(f"elimtimeout{i}", verified=True) for i in range(4)]
+        tournament = tournament_service.create_random_competition(
+            created_by=self.admin,
+            format=Tournament.Format.ELIMINATION,
+            players=players,
+            round_minutes=15,
+        )
+        match = tournament.matches.filter(stage=TournamentMatch.Stage.KNOCKOUT, round=1).first()
+        match.ends_at = timezone.now() - timedelta(minutes=1)
+        match.save(update_fields=["ends_at"])
+        with patch(
+            "apps.competition.tournaments.random.SystemRandom.choice",
+            side_effect=lambda options: options[0],
+        ):
+            resolved = tournament_service.resolve_match(match)
+        resolved.refresh_from_db()
+        self.assertEqual(resolved.status, TournamentMatch.Status.FINISHED)
+        self.assertIsNotNone(resolved.winner_id)
+        final = tournament.matches.filter(stage=TournamentMatch.Stage.KNOCKOUT, round=2).first()
+        self.assertIn(resolved.winner_id, (final.player1_id, final.player2_id))
+        registrations = {
+            row.user_id: row for row in tournament.registrations.all()
+        }
+        self.assertEqual(registrations[resolved.winner_id].wins, 1)
+        loser_id = resolved.player2_id if resolved.winner_id == resolved.player1_id else resolved.player1_id
+        self.assertEqual(registrations[loser_id].losses, 1)
 
     def test_user_admin_shows_verified_status_and_bans_with_token_revoke(self):
         verified = make_user("verifieduser", verified=True)
