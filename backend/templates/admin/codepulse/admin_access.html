@@ -1,5 +1,5 @@
 {% extends "admin/base_site.html" %}
-{% load i18n %}
+{% load i18n admin_ui %}
 
 {% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
 
@@ -8,12 +8,12 @@
 {% block content %}
 <div class="cp-page-head">
   <div>
-    <p class="cp-eyebrow">Owner tools / Access control</p>
-    <h1>Admin access</h1>
-    <p class="cp-lead">Choose which parts of the control center each admin can open. The Owner always has full access. Access is checked on every page, not only hidden in the menu.</p>
+    <p class="cp-eyebrow">{% cp_t "Owner tools / Access control" %}</p>
+    <h1>{% cp_t "Admin access" %}</h1>
+    <p class="cp-lead">{% cp_t "Choose which parts of the control center each admin can open. The Owner always has full access. Access is checked on every page, not only hidden in the menu." %}</p>
   </div>
   <div class="cp-head-actions">
-    <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_create_admin' %}">Create admin</a>
+    <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_create_admin' %}">{% cp_icon "plus" %}{% cp_t "Create admin" %}</a>
   </div>
 </div>
 
@@ -26,10 +26,12 @@
             <span class="cp-team-avatar" aria-hidden="true">{{ card.user.email|slice:":1"|upper }}</span>
             <div>
               <h2>{{ card.user.email }}</h2>
-              <span class="cp-muted">{{ card.sections|length }} of {{ section_defs|length }} sections · joined {{ card.user.date_joined|date:"M j, Y" }}{% if not card.user.is_active %} · disabled{% endif %}</span>
+              <span class="cp-muted">
+                {% cp_t "{count} of {total} sections · joined {date}" count=card.sections|length total=section_defs|length date=card.user.date_joined|date:"M j, Y" %}{% if not card.user.is_active %} · {% cp_t "disabled" %}{% endif %}
+              </span>
             </div>
           </div>
-          <span class="cp-badge cp-badge-admin">Admin</span>
+          <span class="cp-badge cp-badge-admin">{% cp_t "Admin" %}</span>
         </div>
         <form method="post" class="cp-access-form">
           {% csrf_token %}
@@ -38,49 +40,52 @@
             {% for key, label, description, icon in section_defs %}
               <label class="cp-access-option">
                 <input type="checkbox" name="sections" value="{{ key }}" {% if key in card.sections %}checked{% endif %}>
-                <span class="cp-access-icon" aria-hidden="true">{{ icon }}</span>
+                <span class="cp-access-icon" aria-hidden="true">{% cp_section_icon key %}</span>
                 <span class="cp-access-copy">
-                  <strong>{{ label }}</strong>
-                  <small>{{ description }}</small>
+                  <strong>{{ label|cp_translate }}</strong>
+                  <small>{{ description|cp_translate }}</small>
                 </span>
               </label>
             {% endfor %}
           </div>
           <div class="cp-form-actions">
-            <button class="cp-btn cp-btn-primary" type="submit">Save access</button>
-            <button class="cp-btn" type="button" data-cp-check-all>Select all</button>
-            <button class="cp-btn" type="button" data-cp-check-none>Clear all</button>
+            <button class="cp-btn cp-btn-primary" type="submit">{% cp_icon "check-badge" %}{% cp_t "Save access" %}</button>
+            <button class="cp-btn" type="button" data-cp-check-all>{% cp_t "Select all" %}</button>
+            <button class="cp-btn" type="button" data-cp-check-none>{% cp_t "Clear all" %}</button>
           </div>
         </form>
       </section>
     {% empty %}
       <section class="cp-panel">
-        <p class="cp-empty">No admin accounts yet. Use <a href="{% url 'admin:codepulse_create_admin' %}">Create admin</a> to add one.</p>
+        <div class="cp-empty-state">
+          {% cp_icon "shield" %}
+          <p class="cp-empty">{% cp_t "No admin accounts yet." %} <a href="{% url 'admin:codepulse_create_admin' %}">{% cp_t "Create admin" %}</a></p>
+        </div>
       </section>
     {% endfor %}
   </div>
 
   <aside class="cp-panel cp-help-card">
-    <h2>Owner accounts</h2>
+    <h2>{% cp_t "Owner accounts" %}</h2>
     <ul class="cp-team-list">
       {% for member in owners %}
         <li>
           <span class="cp-team-avatar" aria-hidden="true">{{ member.email|slice:":1"|upper }}</span>
           <div class="cp-team-copy">
             <strong>{{ member.email }}</strong>
-            <small>Full access to every section</small>
+            <small>{% cp_t "Full access to every section" %}</small>
           </div>
-          <span class="cp-badge cp-badge-owner">Owner</span>
+          <span class="cp-badge cp-badge-owner">{% cp_t "Owner" %}</span>
         </li>
       {% endfor %}
     </ul>
-    <h2>Access rules</h2>
+    <h2>{% cp_t "Access rules" %}</h2>
     <ul class="cp-help-list">
-      <li>The Owner always has full access and cannot be limited.</li>
-      <li>Each admin sees only the menu items and pages for the sections you grant.</li>
-      <li>Direct links to blocked sections return "Permission denied".</li>
-      <li>Only the Owner can create admins, change admin access, edit admins, or delete admins.</li>
-      <li>Changes take effect on the next page load of that admin.</li>
+      <li>{% cp_t "The Owner always has full access and cannot be limited." %}</li>
+      <li>{% cp_t "Each admin sees only the menu items and pages for the sections you grant." %}</li>
+      <li>{% cp_t 'Direct links to blocked sections return "Permission denied".' %}</li>
+      <li>{% cp_t "Only the Owner can create admins, change admin access, edit admins, or delete admins." %}</li>
+      <li>{% cp_t "Changes take effect on the next page load of that admin." %}</li>
     </ul>
   </aside>
 </div>

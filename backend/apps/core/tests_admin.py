@@ -500,3 +500,164 @@ class AdminSectionAccessTests(TestCase):
             {"user_id": self.admin.pk, "sections": ["people"]},
         )
         self.assertEqual(response.status_code, 403)
+
+
+class AdminUiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner = User.objects.create_superuser(
+            username="uiowner", email="uiowner@example.com", password="OwnerPass12345!"
+        )
+        self.client.force_login(self.owner)
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_dashboard_charts_use_real_database_counts(self):
+        now = timezone.now()
+        Tournament.objects.create(
+            name="Chart Draft",
+            slug="chart-draft",
+            status=Tournament.Status.DRAFT,
+            registration_deadline=now + timedelta(days=1),
+            starts_at=now + timedelta(days=2),
+        )
+        Tournament.objects.create(
+            name="Chart Finished",
+            slug="chart-finished",
+            status=Tournament.Status.FINISHED,
+            registration_deadline=now - timedelta(days=2),
+            starts_at=now - timedelta(days=1),
+        )
+        response = self.client.get(f"{ADMIN_PATH}/")
+        self.assertEqual(response.status_code, 200)
+        charts = response.context["cp_charts"]
+        self.assertEqual(charts["tournaments"]["total"], Tournament.objects.count())
+        self.assertEqual(charts["tournaments"]["total"], 2)
+        rows = {row["key"]: row["count"] for row in charts["tournaments"]["rows"]}
+        self.assertEqual(rows[Tournament.Status.DRAFT], 1)
+        self.assertEqual(rows[Tournament.Status.FINISHED], 1)
+        self.assertEqual(sum(rows.values()), 2)
+        self.assertEqual(charts["users"]["total"], User.objects.count())
+        self.assertEqual(
+            sum(row["count"] for row in charts["users"]["rows"]),
+            User.objects.count(),
+        )
+        self.assertContains(response, "cp-charts-grid")
+        self.assertContains(response, "cp-segment-bar")
+        self.assertContains(response, "cp-bars")
+        self.assertContains(response, 'data-cp-sidebar-collapse')
+
+    def test_default_color_theme_is_dark_for_a_new_browser_session(self):
+        client = self.client_class()
+        client.force_login(self.owner)
+        response = client.get(f"{ADMIN_PATH}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'localStorage.setItem("theme", "dark")')
+        self.assertContains(response, "data-theme")
+
+    def test_persian_language_switch_sets_rtl_and_translates_custom_ui(self):
+        response = self.client.post(
+            "/i18n/setlang/", {"language": "fa", "next": f"{ADMIN_PATH}/"}
+        )
+        self.assertEqual(response.status_code, 302)
+        dashboard = self.client.get(f"{ADMIN_PATH}/")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, '<html lang="fa" dir="rtl">', html=False)
+        self.assertContains(dashboard, "نمای کلی")
+        self.assertContains(dashboard, "دسترسی ادمین‌ها")
+        self.assertContains(dashboard, "جستجوی کاربران")
+        self.assertContains(dashboard, 'dir="rtl"')
+
+        changelist = self.client.get(f"{ADMIN_PATH}/accounts/user/")
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, '<html lang="fa" dir="rtl">', html=False)
+
+        self.client.post("/i18n/setlang/", {"language": "en", "next": f"{ADMIN_PATH}/"})
+        english = self.client.get(f"{ADMIN_PATH}/")
+        self.assertContains(english, '<html lang="en" dir="ltr">', html=False)
+        self.assertContains(english, "Overview")
+
+    def test_competition_history_pagination_preserves_filters(self):
+        now = timezone.now()
+        Tournament.objects.bulk_create([
+            Tournament(
+                name=f"Paged Cup {index:02d}",
+                slug=f"paged-cup-{index:02d}",
+                status=Tournament.Status.DRAFT,
+                registration_deadline=now + timedelta(days=1),
+                starts_at=now + timedelta(days=2 + index),
+            )
+            for index in range(1, 28)
+        ])
+        url = f"{ADMIN_PATH}/codepulse/competition-history/"
+        first = self.client.get(url)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.context["page_obj"].number, 1)
+        self.assertEqual(first.context["total_count"], 27)
+        self.assertEqual(len(first.context["tournaments"]), 25)
+        self.assertContains(first, "?page=2")
+        self.assertContains(first, "Page 1 of 2")
+
+        second = self.client.get(url, {"page": 2})
+        self.assertEqual(second.context["page_obj"].number, 2)
+        self.assertEqual(len(second.context["tournaments"]), 2)
+        self.assertContains(second, "Page 2 of 2")
+
+        filtered = self.client.get(url, {"q": "Paged Cup 27", "status": "draft"})
+        self.assertEqual(filtered.context["total_count"], 1)
+        self.assertEqual(filtered.context["page_obj"].paginator.num_pages, 1)
+        self.assertNotContains(filtered, "cp-pagination")
+        self.assertContains(filtered, "Paged Cup 27")
+
+    def test_player_history_pages_pick_list_and_assets_exist(self):
+        User.objects.bulk_create([
+            User(username=f"pagedplayer{index}", email=f"pagedplayer{index:02d}@example.com")
+            for index in range(1, 30)
+        ])
+        url = f"{ADMIN_PATH}/codepulse/player-history/"
+        first = self.client.get(url)
+        self.assertEqual(first.status_code, 200)
+        page = first.context["players_page"]
+        self.assertEqual(page.number, 1)
+        self.assertEqual(page.paginator.count, User.objects.count())
+        self.assertEqual(len(first.context["players"]), 25)
+        self.assertContains(first, "?page=2")
+
+        second = self.client.get(url, {"page": 2})
+        self.assertEqual(second.context["players_page"].number, 2)
+        self.assertGreaterEqual(len(second.context["players"]), 1)
+
+    def test_design_system_assets_and_shared_layout_markup(self):
+        from django.contrib.staticfiles import finders
+
+        for asset in (
+            "admin/css/codepulse-admin.css",
+            "admin/js/codepulse-admin.js",
+            "admin/img/codepulse-logo.svg",
+            "admin/fonts/inter-latin-wght-normal.woff2",
+            "admin/fonts/vazirmatn-arabic-wght-normal.woff2",
+        ):
+            self.assertIsNotNone(finders.find(asset), asset)
+
+        css_path = finders.find("admin/css/codepulse-admin.css")
+        with open(css_path, encoding="utf-8") as css_file:
+            css = css_file.read()
+        for token in ("--cp-primary", "--cp-danger", "--cp-info", "--cp-warning", "html[data-theme=\"light\"]"):
+            self.assertIn(token, css)
+        self.assertIn("@font-face", css)
+        self.assertIn("@media (max-width: 760px)", css)
+
+        response = self.client.get(f"{ADMIN_PATH}/")
+        self.assertContains(response, 'class="cp-sidebar"')
+        self.assertContains(response, 'data-cp-menu-toggle')
+        self.assertContains(response, 'name="language"')
+        self.assertContains(response, "codepulse-admin")
+        self.assertContains(response, "?v=4")
+        self.assertContains(response, "?v=17")
+
+        login = self.client_class().get(f"{ADMIN_PATH}/login/")
+        self.assertEqual(login.status_code, 200)
+        self.assertContains(login, "cp-login-card")
+        self.assertContains(login, 'name="username"')
+        self.assertContains(login, 'name="password"')

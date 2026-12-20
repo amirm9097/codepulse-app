@@ -1,61 +1,71 @@
 {% extends "admin/base_site.html" %}
-{% load i18n %}
+{% load i18n admin_ui %}
 
 {% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
 
-{% block content_title %}<h1>Send email and notification</h1>{% endblock %}
+{% block content_title %}{% endblock %}
 
 {% block content %}
+<div class="cp-page-head">
+  <div>
+    <p class="cp-eyebrow">{% cp_t "Notifications / Message" %}</p>
+    <h1>{% cp_t "Send email and notification" %}</h1>
+    <p class="cp-lead">{% cp_t "Send a custom message to active users. Email uses the configured production mail service. In-app notices appear in each user's notification list." %}</p>
+  </div>
+  <div class="cp-head-actions">
+    <a class="cp-btn" href="{% url 'admin:notifications_notification_changelist' %}">{% cp_icon "bell" %}{% cp_t "Notifications" %}</a>
+  </div>
+</div>
+
 <div class="cp-tool-layout">
   <div class="cp-panel cp-form-card">
-    <p class="cp-lead">Send a custom message to active users. Email uses the configured production mail service. In-app notices appear in each user's notification list.</p>
     <form method="post" novalidate>
       {% csrf_token %}
-      {% if form.non_field_errors %}<div class="cp-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+      {% if form.non_field_errors %}<div class="cp-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
 
       <fieldset class="cp-fieldset">
-        <legend>Recipients</legend>
+        <legend>{% cp_t "Recipients" %}</legend>
         <div class="cp-field cp-radio-field">
           {{ form.recipients.label_tag }} {{ form.recipients }}
-          {% for error in form.recipients.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+          {% for error in form.recipients.errors %}<p class="cp-error" role="alert">{{ error }}</p>{% endfor %}
         </div>
         <div class="cp-field">
           {{ form.selected_emails.label_tag }} {{ form.selected_emails }}
           <small class="cp-help">{{ form.selected_emails.help_text }}</small>
-          {% for error in form.selected_emails.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+          {% for error in form.selected_emails.errors %}<p class="cp-error" role="alert">{{ error }}</p>{% endfor %}
         </div>
       </fieldset>
 
       <fieldset class="cp-fieldset">
-        <legend>Message</legend>
+        <legend>{% cp_t "Message" %}</legend>
         <div class="cp-field">
           {{ form.subject.label_tag }} {{ form.subject }}
-          {% for error in form.subject.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+          {% for error in form.subject.errors %}<p class="cp-error" role="alert">{{ error }}</p>{% endfor %}
         </div>
         <div class="cp-field">
           {{ form.message.label_tag }} {{ form.message }}
-          {% for error in form.message.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+          {% for error in form.message.errors %}<p class="cp-error" role="alert">{{ error }}</p>{% endfor %}
         </div>
         <div class="cp-field cp-checkbox-field">
           {{ form.channels.label_tag }} {{ form.channels }}
-          {% for error in form.channels.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+          {% for error in form.channels.errors %}<p class="cp-error" role="alert">{{ error }}</p>{% endfor %}
         </div>
       </fieldset>
 
       <div class="cp-form-actions">
-        <button class="cp-btn cp-btn-primary" type="submit">Send message</button>
-        <a class="cp-btn" href="{% url 'admin:index' %}">Cancel</a>
+        <button class="cp-btn cp-btn-primary" type="submit">{% cp_icon "mail" %}{% cp_t "Send message" %}</button>
+        <a class="cp-btn" href="{% url 'admin:index' %}">{% cp_t "Cancel" %}</a>
       </div>
     </form>
   </div>
   <aside class="cp-panel cp-help-card">
-    <h2>Before you send</h2>
-    <ul>
-      <li>Email is sent only to active accounts.</li>
-      <li>Selected addresses are matched to active accounts.</li>
-      <li>In-app notifications can be sent without email.</li>
-      <li>Email delivery needs the production mail service and a verified sender domain.</li>
-      <li>Never put passwords, API keys, or private tokens in a message.</li>
+    <h2>{% cp_t "Before you send" %}</h2>
+    <ul class="cp-help-list">
+      <li>{% cp_t "Email is sent only to active accounts." %}</li>
+      <li>{% cp_t "Selected addresses are matched to active accounts." %}</li>
+      <li>{% cp_t "In-app notifications can be sent without email." %}</li>
+      <li>{% cp_t "Email delivery needs the production mail service and a verified sender domain." %}</li>
+      <li>{% cp_t "Never put passwords, API keys, or private tokens in a message." %}</li>
     </ul>
   </aside>
 </div>

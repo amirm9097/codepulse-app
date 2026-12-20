@@ -1,0 +1,37 @@
+{% load admin_ui %}
+{% if page_obj.paginator.num_pages > 1 %}
+  <nav class="cp-pagination" aria-label="{% cp_t 'Pagination' %}">
+    <p class="cp-pagination-info">
+      {% cp_t "Page {number} of {total}" number=page_obj.number total=page_obj.paginator.num_pages %}
+      <span aria-hidden="true">·</span>
+      {% cp_t "Showing {start}–{end} of {total}" start=page_obj.start_index end=page_obj.end_index total=total_count %}
+    </p>
+    <div class="cp-pagination-links">
+      {% if page_obj.has_previous %}
+        <a class="cp-page-btn" href="?{% if base_query %}{{ base_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}" rel="prev" aria-label="{% cp_t 'Previous page' %}">
+          {% if LANGUAGE_CODE|slice:":2" == "fa" %}{% cp_icon "chevron-right" %}{% else %}{% cp_icon "chevron-left" %}{% endif %}
+          <span>{% cp_t "Previous" %}</span>
+        </a>
+      {% else %}
+        <span class="cp-page-btn is-disabled" aria-disabled="true">
+          {% if LANGUAGE_CODE|slice:":2" == "fa" %}{% cp_icon "chevron-right" %}{% else %}{% cp_icon "chevron-left" %}{% endif %}
+          <span>{% cp_t "Previous" %}</span>
+        </span>
+      {% endif %}
+
+      <span class="cp-page-current" aria-current="page">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+
+      {% if page_obj.has_next %}
+        <a class="cp-page-btn" href="?{% if base_query %}{{ base_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}" rel="next" aria-label="{% cp_t 'Next page' %}">
+          <span>{% cp_t "Next" %}</span>
+          {% if LANGUAGE_CODE|slice:":2" == "fa" %}{% cp_icon "chevron-left" %}{% else %}{% cp_icon "chevron-right" %}{% endif %}
+        </a>
+      {% else %}
+        <span class="cp-page-btn is-disabled" aria-disabled="true">
+          <span>{% cp_t "Next" %}</span>
+          {% if LANGUAGE_CODE|slice:":2" == "fa" %}{% cp_icon "chevron-left" %}{% else %}{% cp_icon "chevron-right" %}{% endif %}
+        </span>
+      {% endif %}
+    </div>
+  </nav>
+{% endif %}

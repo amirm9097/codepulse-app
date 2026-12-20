@@ -1,0 +1,102 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static admin_ui %}
+
+{% get_current_language as LANGUAGE_CODE %}
+
+{% block title %}{% if form.errors %}{% translate "Error:" %} {% endif %}{{ block.super }}{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/login.css' %}">
+  {{ form.media }}
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} login{% endblock %}
+
+{% block usertools %}{% endblock %}
+{% block nav-global %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="cp-login-shell">
+  <div class="cp-login-brand">
+    <img src="{% static 'admin/img/codepulse-logo.svg' %}" alt="" width="52" height="52">
+    <div>
+      <strong>CODEPULSE</strong>
+      <span>{% cp_t "Control Center" %}</span>
+    </div>
+  </div>
+
+  <div class="cp-login-card">
+    <div class="cp-login-top">
+      <div>
+        <p class="cp-eyebrow">{% cp_t "Private access" %}</p>
+        <h1>{% cp_t "Sign in" %}</h1>
+      </div>
+      <form class="cp-language-form cp-login-language" method="post" action="{% url 'set_language' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <label class="visually-hidden" for="cp-login-language">{% cp_t "Language" %}</label>
+        <span class="cp-language-icon" aria-hidden="true">{% cp_icon "globe" %}</span>
+        <select id="cp-login-language" name="language" data-cp-language aria-label="{% cp_t 'Language' %}">
+          <option value="en" {% if LANGUAGE_CODE|slice:":2" == "en" %}selected{% endif %}>English</option>
+          <option value="fa" {% if LANGUAGE_CODE|slice:":2" == "fa" %}selected{% endif %}>فارسی</option>
+        </select>
+        <button type="submit" class="cp-language-submit" aria-label="{% cp_t 'Apply language' %}" title="{% cp_t 'Apply language' %}">
+          {% cp_icon "arrow-right" %}
+        </button>
+      </form>
+    </div>
+
+    <p class="cp-login-lead">{% cp_t "Sign in with your CODEPULSE admin account." %}</p>
+
+    {% if form.errors and not form.non_field_errors %}
+      <p class="errornote">
+        {% blocktranslate count counter=form.errors.items|length %}Please correct the error below.{% plural %}Please correct the errors below.{% endblocktranslate %}
+      </p>
+    {% endif %}
+
+    {% if form.non_field_errors %}
+      {% for error in form.non_field_errors %}<p class="errornote">{{ error }}</p>{% endfor %}
+    {% endif %}
+
+    {% if user.is_authenticated %}
+      <p class="errornote">
+        {% blocktranslate trimmed with username=user.get_username %}
+          You are authenticated as {{ username }}, but are not authorized to access this page.
+        {% endblocktranslate %}
+      </p>
+    {% endif %}
+
+    <form action="{{ app_path }}" method="post" id="login-form" novalidate>
+      {% csrf_token %}
+      <div class="cp-field">
+        {{ form.username.label_tag }}
+        {{ form.username }}
+        {% for error in form.username.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="cp-field">
+        {{ form.password.label_tag }}
+        {{ form.password }}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% for error in form.password.errors %}<p class="cp-error">{{ error }}</p>{% endfor %}
+      </div>
+      {% url 'admin_password_reset' as password_reset_url %}
+      {% if password_reset_url %}
+        <div class="password-reset-link">
+          <a href="{{ password_reset_url }}">{% translate "Forgotten your login credentials?" %}</a>
+        </div>
+      {% endif %}
+      <div class="cp-form-actions">
+        <button class="cp-btn cp-btn-primary cp-btn-block" type="submit">
+          {% cp_t "Sign in" %}
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <p class="cp-login-foot">{% cp_t "Authorized staff only. All sign-in attempts are rate limited." %}</p>
+</div>
+{% endblock %}

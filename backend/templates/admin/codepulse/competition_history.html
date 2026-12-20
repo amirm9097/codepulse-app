@@ -1,5 +1,5 @@
 {% extends "admin/base_site.html" %}
-{% load i18n %}
+{% load i18n admin_ui %}
 
 {% block bodyclass %}{{ block.super }} cp-tool{% endblock %}
 
@@ -8,13 +8,16 @@
 {% block content %}
 <div class="cp-page-head">
   <div>
-    <p class="cp-eyebrow">Competition / History</p>
-    <h1>Competition history</h1>
-    <p class="cp-lead">See every competition, its format, status, players, and matches. Open a competition to change its details or delete it.</p>
+    <p class="cp-eyebrow">{% cp_t "Competition / History" %}</p>
+    <h1>{% cp_t "Competition history" %}</h1>
+    <p class="cp-lead">{% cp_t "See every competition, its format, status, players, and matches. Open a competition to change its details or delete it." %}</p>
   </div>
   <div class="cp-head-actions">
     {% if 'random_competition' in cp_sections %}
-      <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_random_competition' %}">Start random competition</a>
+      <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_random_competition' %}">{% cp_icon "swords" %}{% cp_t "Start random competition" %}</a>
+    {% endif %}
+    {% if 'competition' in cp_sections %}
+      <a class="cp-btn" href="{% url 'admin:competition_tournament_changelist' %}">{% cp_icon "flag" %}{% cp_t "Tournaments" %}</a>
     {% endif %}
   </div>
 </div>
@@ -22,73 +25,79 @@
 <section class="cp-panel cp-filter-panel">
   <form method="get" class="cp-filter-form" role="search">
     <div class="cp-field">
-      <label for="cp-history-q">Search</label>
-      <input id="cp-history-q" type="search" name="q" value="{{ query }}" placeholder="Name or slug">
+      <label for="cp-history-q">{% cp_t "Search" %}</label>
+      <input id="cp-history-q" type="search" name="q" value="{{ query }}" placeholder="{% cp_t 'Search by name or slug' %}">
     </div>
     <div class="cp-field">
-      <label for="cp-history-format">Type</label>
+      <label for="cp-history-format">{% cp_t "Type" %}</label>
       <select id="cp-history-format" name="format">
-        <option value="">All types</option>
+        <option value="">{% cp_t "All types" %}</option>
         {% for value, label in format_choices %}
-          <option value="{{ value }}" {% if chosen_format == value %}selected{% endif %}>{{ label }}</option>
+          <option value="{{ value }}" {% if chosen_format == value %}selected{% endif %}>{{ label|cp_translate }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="cp-field">
-      <label for="cp-history-status">Status</label>
+      <label for="cp-history-status">{% cp_t "Status" %}</label>
       <select id="cp-history-status" name="status">
-        <option value="">All statuses</option>
+        <option value="">{% cp_t "All statuses" %}</option>
         {% for value, label in status_choices %}
-          <option value="{{ value }}" {% if chosen_status == value %}selected{% endif %}>{{ label }}</option>
+          <option value="{{ value }}" {% if chosen_status == value %}selected{% endif %}>{{ label|cp_translate }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="cp-filter-actions">
-      <button class="cp-btn cp-btn-primary" type="submit">Filter</button>
-      <a class="cp-btn" href="{% url 'admin:codepulse_competition_history' %}">Reset</a>
+      <button class="cp-btn cp-btn-primary" type="submit">{% cp_icon "filter" %}{% cp_t "Filter" %}</button>
+      <a class="cp-btn" href="{% url 'admin:codepulse_competition_history' %}">{% cp_t "Reset" %}</a>
     </div>
   </form>
 </section>
 
 <section class="cp-panel cp-table-panel">
   <div class="cp-panel-head">
-    <h2>Competitions</h2>
-    <span class="cp-muted">{{ tournaments|length }} shown</span>
+    <h2>{% cp_t "Competitions" %}</h2>
+    <span class="cp-muted">{{ total_count }} {% cp_t "competitions" %}</span>
   </div>
   {% if not tournaments %}
-    <p class="cp-empty">No competitions match this view.</p>
+    <div class="cp-empty-state">
+      {% cp_icon "flag" %}
+      <p class="cp-empty">{% cp_t "No competitions match this view." %}</p>
+      {% if query or chosen_format or chosen_status %}
+        <a class="cp-btn cp-btn-sm" href="{% url 'admin:codepulse_competition_history' %}">{% cp_t "Clear filters" %}</a>
+      {% endif %}
+    </div>
   {% else %}
     <div class="cp-table-wrap">
-      <table class="cp-data-table">
+      <table class="cp-data-table cp-responsive-table">
         <thead>
           <tr>
-            <th>Competition</th>
-            <th>Type</th>
-            <th>Status</th>
-            <th>Round</th>
-            <th>Players</th>
-            <th>Matches</th>
-            <th>Starts</th>
-            <th>Actions</th>
+            <th scope="col">{% cp_t "Competition" %}</th>
+            <th scope="col">{% cp_t "Type" %}</th>
+            <th scope="col">{% cp_t "Status" %}</th>
+            <th scope="col" class="cp-col-number">{% cp_t "Round" %}</th>
+            <th scope="col" class="cp-col-number">{% cp_t "Players" %}</th>
+            <th scope="col" class="cp-col-number">{% cp_t "Matches" %}</th>
+            <th scope="col">{% cp_t "Starts" %}</th>
+            <th scope="col">{% cp_t "Actions" %}</th>
           </tr>
         </thead>
         <tbody>
           {% for tournament in tournaments %}
             <tr>
-              <td>
+              <td data-label="{% cp_t 'Competition' %}">
                 <a class="cp-row-title" href="{% url 'admin:codepulse_competition_edit' tournament.pk %}">{{ tournament.name }}</a>
                 <small class="cp-row-sub">{{ tournament.slug }}</small>
               </td>
-              <td><span class="cp-pill cp-pill-indigo">{{ tournament.get_format_display }}</span></td>
-              <td><span class="cp-pill cp-pill-{{ tournament.status }}">{{ tournament.get_status_display }}</span></td>
-              <td class="cp-number">{{ tournament.current_round }}</td>
-              <td class="cp-number">{{ tournament.participant_count }}</td>
-              <td class="cp-number">{{ tournament.match_count }}</td>
-              <td class="cp-date">{{ tournament.starts_at|date:"M j, Y H:i" }}</td>
-              <td class="cp-row-actions">
-                <a class="cp-btn cp-btn-sm cp-btn-primary" href="{% url 'admin:codepulse_competition_edit' tournament.pk %}">Edit</a>
+              <td data-label="{% cp_t 'Type' %}"><span class="cp-pill cp-pill-info">{{ tournament.get_format_display|cp_translate }}</span></td>
+              <td data-label="{% cp_t 'Status' %}"><span class="cp-pill cp-pill-{{ tournament.status }}">{{ tournament.get_status_display|cp_translate }}</span></td>
+              <td data-label="{% cp_t 'Round' %}" class="cp-number">{{ tournament.current_round }}</td>
+              <td data-label="{% cp_t 'Players' %}" class="cp-number">{{ tournament.participant_count }}</td>
+              <td data-label="{% cp_t 'Matches' %}" class="cp-number">{{ tournament.match_count }}</td>
+              <td data-label="{% cp_t 'Starts' %}" class="cp-date">{{ tournament.starts_at|date:"M j, Y H:i" }}</td>
+              <td data-label="{% cp_t 'Actions' %}" class="cp-row-actions">
+                <a class="cp-btn cp-btn-sm cp-btn-primary" href="{% url 'admin:codepulse_competition_edit' tournament.pk %}">{% cp_icon "edit" %}{% cp_t "Edit" %}</a>
                 {% if 'competition' in cp_sections %}
-                  <a class="cp-btn cp-btn-sm" href="{% url 'admin:competition_tournament_change' tournament.pk %}">Admin form</a>
+                  <a class="cp-btn cp-btn-sm" href="{% url 'admin:competition_tournament_change' tournament.pk %}">{% cp_t "Admin form" %}</a>
                 {% endif %}
               </td>
             </tr>
@@ -96,6 +105,7 @@
         </tbody>
       </table>
     </div>
+    {% include "admin/codepulse/_pagination.html" with page_obj=page_obj base_query=base_query total_count=total_count %}
   {% endif %}
 </section>
 {% endblock %}

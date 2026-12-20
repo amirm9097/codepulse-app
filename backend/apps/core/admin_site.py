@@ -6,6 +6,7 @@ from django.contrib.admin import AdminSite
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
+from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -212,7 +213,68 @@ class SecureAdminSite(AdminSite):
             "problem_bank": ProblemBankEntry.objects.filter(is_active=True).count(),
             "unread_notifications": Notification.objects.filter(is_read=False).count(),
         }
-        context = {**(extra_context or {}), "cp_stats": stats}
+        total_users = stats["users"]
+        user_mix_rows = [
+            {
+                "key": "verified",
+                "label": "Verified",
+                "count": stats["verified_users"],
+                "pct": round(stats["verified_users"] * 100 / total_users) if total_users else 0,
+                "tone": "success",
+            },
+            {
+                "key": "unverified",
+                "label": "Unverified",
+                "count": max(stats["active_users"] - stats["verified_users"], 0),
+                "pct": round(
+                    max(stats["active_users"] - stats["verified_users"], 0) * 100 / total_users
+                ) if total_users else 0,
+                "tone": "info",
+            },
+            {
+                "key": "banned",
+                "label": "Banned",
+                "count": stats["banned_users"],
+                "pct": round(stats["banned_users"] * 100 / total_users) if total_users else 0,
+                "tone": "danger",
+            },
+        ]
+        status_counts = dict(
+            Tournament.objects.values_list("status").annotate(total=Count("id"))
+        )
+        tone_by_status = {
+            Tournament.Status.DRAFT: "neutral",
+            Tournament.Status.REGISTRATION: "info",
+            Tournament.Status.QUALIFICATION: "warning",
+            Tournament.Status.KNOCKOUT: "violet",
+            Tournament.Status.FINISHED: "success",
+            Tournament.Status.CANCELLED: "danger",
+        }
+        total_tournaments = sum(status_counts.values())
+        tournament_chart_rows = [
+            {
+                "key": value,
+                "label": label,
+                "count": status_counts.get(value, 0),
+                "pct": round(status_counts.get(value, 0) * 100 / total_tournaments)
+                if total_tournaments else 0,
+                "tone": tone_by_status.get(value, "neutral"),
+            }
+            for value, label in Tournament.Status.choices
+        ]
+        charts = {
+            "users": {"rows": user_mix_rows, "total": total_users},
+            "tournaments": {
+                "rows": tournament_chart_rows,
+                "total": total_tournaments,
+                "max": max((row["count"] for row in tournament_chart_rows), default=0),
+            },
+        }
+        context = {
+            **(extra_context or {}),
+            "cp_stats": stats,
+            "cp_charts": charts,
+        }
         return super().index(request, extra_context=context)
 
     def _context(self, request, title, form, **extra):
@@ -366,7 +428,11 @@ class SecureAdminSite(AdminSite):
             tournaments = tournaments.filter(format=chosen_format)
         if chosen_status in Tournament.Status.values:
             tournaments = tournaments.filter(status=chosen_status)
-        rows = list(tournaments[:200])
+        paginator = Paginator(tournaments, 25)
+        page_obj = paginator.get_page(request.GET.get("page"))
+        rows = list(page_obj.object_list)
+        page_query = request.GET.copy()
+        page_query.pop("page", None)
         return render(
             request,
             "admin/codepulse/competition_history.html",
@@ -375,6 +441,9 @@ class SecureAdminSite(AdminSite):
                 "Competition history",
                 None,
                 tournaments=rows,
+                page_obj=page_obj,
+                total_count=paginator.count,
+                base_query=page_query.urlencode(),
                 query=query,
                 chosen_format=chosen_format,
                 chosen_status=chosen_status,
@@ -480,7 +549,11 @@ class SecureAdminSite(AdminSite):
                 | Q(username__icontains=query)
                 | Q(profile__display_name__icontains=query)
             )
-        players = list(players[:60])
+        players_paginator = Paginator(players, 25)
+        players_page = players_paginator.get_page(request.GET.get("page"))
+        players = list(players_page.object_list)
+        players_page_query = request.GET.copy()
+        players_page_query.pop("page", None)
         selected = None
         counts = None
         battles = []
@@ -527,6 +600,9 @@ class SecureAdminSite(AdminSite):
                 "Player history",
                 None,
                 players=players,
+                players_page=players_page,
+                players_total=players_paginator.count,
+                players_base_query=players_page_query.urlencode(),
                 query=query,
                 selected=selected,
                 counts=counts,

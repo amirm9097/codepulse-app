@@ -1,5 +1,5 @@
 {% extends "admin/base_site.html" %}
-{% load i18n static log %}
+{% load i18n static log admin_ui %}
 
 {% block extrastyle %}
   {{ block.super }}
@@ -7,138 +7,251 @@
 {% endblock %}
 
 {% block bodyclass %}{{ block.super }} dashboard cp-dashboard{% endblock %}
-
 {% block nav-breadcrumbs %}{% endblock %}
-
 {% block content_title %}{% endblock %}
 
 {% block content %}
 <div class="cp-hero">
   <div class="cp-hero-copy">
-    <p class="cp-eyebrow">CODEPULSE / CONTROL CENTER</p>
-    <h1>Overview</h1>
-    <p class="cp-lead">Manage users, competitions, teams, contests, notifications, and security from one place.</p>
+    <p class="cp-eyebrow">{% cp_t "CODEPULSE / CONTROL CENTER" %}</p>
+    <h1>{% cp_t "Overview" %}</h1>
+    <p class="cp-lead">{% cp_t "Manage users, competitions, teams, contests, notifications, and security from one place." %}</p>
     <div class="cp-head-actions">
       {% if user.is_owner %}
-        <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_admin_access' %}">Admin access</a>
-        <a class="cp-btn" href="{% url 'admin:codepulse_create_admin' %}">Create admin</a>
+        <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_admin_access' %}">{% cp_icon "shield" %}{% cp_t "Admin access" %}</a>
+        <a class="cp-btn" href="{% url 'admin:codepulse_create_admin' %}">{% cp_icon "plus" %}{% cp_t "Create admin" %}</a>
       {% endif %}
       {% if 'competition_history' in cp_sections %}
-        <a class="cp-btn" href="{% url 'admin:codepulse_competition_history' %}">Competition history</a>
+        <a class="cp-btn" href="{% url 'admin:codepulse_competition_history' %}">{% cp_icon "history" %}{% cp_t "Competition history" %}</a>
       {% endif %}
       {% if 'random_competition' in cp_sections %}
-        <a class="cp-btn" href="{% url 'admin:codepulse_random_competition' %}">Random competition</a>
+        <a class="cp-btn" href="{% url 'admin:codepulse_random_competition' %}">{% cp_icon "swords" %}{% cp_t "Random competition" %}</a>
       {% endif %}
       {% if 'email' in cp_sections %}
-        <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_email' %}">Send email / notice</a>
+        <a class="cp-btn cp-btn-primary" href="{% url 'admin:codepulse_email' %}">{% cp_icon "mail" %}{% cp_t "Send email / notice" %}</a>
       {% endif %}
     </div>
   </div>
   <div class="cp-hero-badge">
     {% if user.is_owner %}
-      <span class="cp-role-chip cp-role-owner">Owner</span>
-      <p>Full access to every section</p>
+      <span class="cp-role-chip cp-role-owner">{% cp_t "Owner" %}</span>
+      <p>{% cp_t "Full access to every section" %}</p>
     {% else %}
-      <span class="cp-role-chip cp-role-admin">Admin</span>
-      <p>{{ cp_sections|length }} section(s) unlocked</p>
+      <span class="cp-role-chip cp-role-admin">{% cp_t "Admin" %}</span>
+      <p>{% cp_t "{count} section(s) unlocked" count=cp_sections|length %}</p>
     {% endif %}
   </div>
 </div>
 
 <div class="cp-stats-grid">
   {% if 'people' in cp_sections %}
-    <a class="cp-stat-card cp-stat-indigo" href="{% url 'admin:accounts_user_changelist' %}">
-      <span class="cp-stat-label">Total users</span>
+    <a class="cp-stat-card cp-tone-info" href="{% url 'admin:accounts_user_changelist' %}">
+      <span class="cp-stat-top"><span class="cp-stat-icon">{% cp_icon "users" %}</span><span class="cp-stat-label">{% cp_t "Total users" %}</span></span>
       <strong>{{ cp_stats.users }}</strong>
-      <span class="cp-stat-meta">{{ cp_stats.active_users }} active · {{ cp_stats.staff_users }} staff · {{ cp_stats.admins }} admin(s)</span>
+      <span class="cp-stat-meta">{% cp_t "{active} active · {staff} staff · {admins} admin(s)" active=cp_stats.active_users staff=cp_stats.staff_users admins=cp_stats.admins %}</span>
     </a>
-    <a class="cp-stat-card cp-stat-cyan" href="{% url 'admin:accounts_user_changelist' %}?verified=yes">
-      <span class="cp-stat-label">Verified users</span>
+    <a class="cp-stat-card cp-tone-success" href="{% url 'admin:accounts_user_changelist' %}?verified=yes">
+      <span class="cp-stat-top"><span class="cp-stat-icon">{% cp_icon "check-badge" %}</span><span class="cp-stat-label">{% cp_t "Verified users" %}</span></span>
       <strong>{{ cp_stats.verified_users }}</strong>
-      <span class="cp-stat-meta">{{ cp_stats.pending_challenges }} pending challenge(s)</span>
+      <span class="cp-stat-meta">{% cp_t "{pending} pending challenge(s)" pending=cp_stats.pending_challenges %}</span>
     </a>
-    <a class="cp-stat-card cp-stat-rose" href="{% url 'admin:accounts_user_changelist' %}?is_active__exact=0">
-      <span class="cp-stat-label">Banned users</span>
+    <a class="cp-stat-card cp-tone-danger" href="{% url 'admin:accounts_user_changelist' %}?is_active__exact=0">
+      <span class="cp-stat-top"><span class="cp-stat-icon">{% cp_icon "ban" %}</span><span class="cp-stat-label">{% cp_t "Banned users" %}</span></span>
       <strong>{{ cp_stats.banned_users }}</strong>
-      <span class="cp-stat-meta">Sign-in disabled</span>
+      <span class="cp-stat-meta">{% cp_t "Sign-in disabled" %}</span>
     </a>
   {% endif %}
   {% if 'competition' in cp_sections %}
-    <a class="cp-stat-card cp-stat-amber" href="{% url 'admin:competition_battle_changelist' %}">
-      <span class="cp-stat-label">Running battles</span>
+    <a class="cp-stat-card cp-tone-warning" href="{% url 'admin:competition_battle_changelist' %}">
+      <span class="cp-stat-top"><span class="cp-stat-icon">{% cp_icon "swords" %}</span><span class="cp-stat-label">{% cp_t "Running battles" %}</span></span>
       <strong>{{ cp_stats.running_battles }}</strong>
-      <span class="cp-stat-meta">Live 1v1 matches</span>
+      <span class="cp-stat-meta">{% cp_t "Live 1v1 matches" %}</span>
     </a>
-    <a class="cp-stat-card cp-stat-violet" href="{% url 'admin:competition_tournament_changelist' %}">
-      <span class="cp-stat-label">Active tournaments</span>
+    <a class="cp-stat-card cp-tone-violet" href="{% url 'admin:competition_tournament_changelist' %}">
+      <span class="cp-stat-top"><span class="cp-stat-icon">{% cp_icon "flag" %}</span><span class="cp-stat-label">{% cp_t "Active tournaments" %}</span></span>
       <strong>{{ cp_stats.active_tournaments }}</strong>
-      <span class="cp-stat-meta">Registration, Swiss, or knockout</span>
+      <span class="cp-stat-meta">{% cp_t "Registration, Swiss, or knockout" %}</span>
     </a>
-    <a class="cp-stat-card cp-stat-emerald" href="{% url 'admin:competition_teamcompetition_changelist' %}">
-      <span class="cp-stat-label">Team competitions</span>
+    <a class="cp-stat-card cp-tone-teal" href="{% url 'admin:competition_teamcompetition_changelist' %}">
+      <span class="cp-stat-top"><span class="cp-stat-icon">{% cp_icon "trophy" %}</span><span class="cp-stat-label">{% cp_t "Team competitions" %}</span></span>
       <strong>{{ cp_stats.active_team_competitions }}</strong>
-      <span class="cp-stat-meta">{{ cp_stats.teams }} team(s) · {{ cp_stats.groups }} group(s)</span>
+      <span class="cp-stat-meta">{% cp_t "{teams} team(s) · {groups} group(s)" teams=cp_stats.teams groups=cp_stats.groups %}</span>
     </a>
   {% endif %}
   {% if 'competition_history' in cp_sections %}
-    <a class="cp-stat-card cp-stat-violet" href="{% url 'admin:codepulse_competition_history' %}">
-      <span class="cp-stat-label">Finished competitions</span>
+    <a class="cp-stat-card cp-tone-neutral" href="{% url 'admin:codepulse_competition_history' %}">
+      <span class="cp-stat-top"><span class="cp-stat-icon">{% cp_icon "history" %}</span><span class="cp-stat-label">{% cp_t "Finished competitions" %}</span></span>
       <strong>{{ cp_stats.finished_tournaments }}</strong>
-      <span class="cp-stat-meta">Open competition history</span>
+      <span class="cp-stat-meta">{% cp_t "Open competition history" %}</span>
     </a>
+  {% endif %}
+</div>
+
+<div class="cp-charts-grid">
+  {% if 'competition' in cp_sections or 'competition_history' in cp_sections %}
+    <section class="cp-panel cp-chart-panel">
+      <div class="cp-panel-head">
+        <div>
+          <h2>{% cp_t "Competition pipeline" %}</h2>
+          <span class="cp-muted">{{ cp_charts.tournaments.total }} {% cp_t "competitions" %}</span>
+        </div>
+        {% if 'competition_history' in cp_sections %}
+          <a class="cp-text-link" href="{% url 'admin:codepulse_competition_history' %}">{% cp_t "Competition history" %}{% cp_icon "chevron-right" %}</a>
+        {% endif %}
+      </div>
+      {% if not cp_charts.tournaments.total %}
+        <p class="cp-empty">{% cp_t "No competition data yet." %}</p>
+      {% else %}
+        <ul class="cp-bars">
+          {% for row in cp_charts.tournaments.rows %}
+            <li>
+              <div class="cp-bar-head"><span>{{ row.label|cp_translate }}</span><strong>{{ row.count }}</strong></div>
+              <div class="cp-bar-track" aria-hidden="true"><span class="cp-bar-fill cp-tone-{{ row.tone }}" style="--cp-value: {% widthratio row.count cp_charts.tournaments.max 100 %}%"></span></div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if 'people' in cp_sections %}
+    <section class="cp-panel cp-chart-panel">
+      <div class="cp-panel-head">
+        <div>
+          <h2>{% cp_t "User accounts" %}</h2>
+          <span class="cp-muted">{{ cp_stats.users }} {% cp_t "users" %}</span>
+        </div>
+        <a class="cp-text-link" href="{% url 'admin:accounts_user_changelist' %}">{% cp_t "Users" %}{% cp_icon "chevron-right" %}</a>
+      </div>
+      {% if not cp_charts.users.total %}
+        <p class="cp-empty">{% cp_t "No user data yet." %}</p>
+      {% else %}
+        <div class="cp-segment-bar" role="img" aria-label="{% cp_t 'User accounts' %}">
+          {% for row in cp_charts.users.rows %}
+            {% if row.count %}
+              <span class="cp-segment cp-tone-{{ row.tone }}" style="--cp-value: {{ row.pct }}%"></span>
+            {% endif %}
+          {% endfor %}
+        </div>
+        <ul class="cp-legend">
+          {% for row in cp_charts.users.rows %}
+            <li>
+              <span class="cp-legend-dot cp-tone-{{ row.tone }}"></span>
+              <span class="cp-legend-label">{% cp_t row.label %}</span>
+              <strong>{{ row.count }}</strong>
+              <small>{{ row.pct }}%</small>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if 'competition' not in cp_sections and 'competition_history' not in cp_sections and 'people' not in cp_sections %}
+    <section class="cp-panel cp-chart-panel cp-chart-empty">
+      <p class="cp-empty">{% cp_t "No dashboard data is available for your access." %}</p>
+    </section>
   {% endif %}
 </div>
 
 <div class="cp-dashboard-grid">
   <section class="cp-panel">
     <div class="cp-panel-head">
-      <h2>Quick access</h2>
-      <span class="cp-muted">Pages for your access</span>
+      <h2>{% cp_t "Quick access" %}</h2>
+      <span class="cp-muted">{% cp_t "Pages for your access" %}</span>
     </div>
     <div class="cp-shortcut-grid">
       {% if 'competition_history' in cp_sections %}
-        <a class="cp-shortcut cp-shortcut-accent" href="{% url 'admin:codepulse_competition_history' %}"><strong>Competition history</strong><span>View, edit, and delete competitions</span></a>
+        <a class="cp-shortcut cp-shortcut-accent" href="{% url 'admin:codepulse_competition_history' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "history" %}</span>
+          <span><strong>{% cp_t "Competition history" %}</strong><small>{% cp_t "View, edit, and delete competitions" %}</small></span>
+        </a>
       {% endif %}
       {% if 'player_history' in cp_sections %}
-        <a class="cp-shortcut cp-shortcut-accent" href="{% url 'admin:codepulse_player_history' %}"><strong>Player history</strong><span>Review and delete a player's history</span></a>
+        <a class="cp-shortcut cp-shortcut-accent" href="{% url 'admin:codepulse_player_history' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "list" %}</span>
+          <span><strong>{% cp_t "Player history" %}</strong><small>{% cp_t "Review and delete a player's history" %}</small></span>
+        </a>
       {% endif %}
       {% if 'random_competition' in cp_sections %}
-        <a class="cp-shortcut" href="{% url 'admin:codepulse_random_competition' %}"><strong>Random competition</strong><span>Elimination or ranked mode with rating by rank</span></a>
+        <a class="cp-shortcut" href="{% url 'admin:codepulse_random_competition' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "swords" %}</span>
+          <span><strong>{% cp_t "Random competition" %}</strong><small>{% cp_t "Elimination or ranked mode with rating by rank" %}</small></span>
+        </a>
       {% endif %}
       {% if 'email' in cp_sections %}
-        <a class="cp-shortcut" href="{% url 'admin:codepulse_email' %}"><strong>Send email / notice</strong><span>Message active users by email or in-app</span></a>
+        <a class="cp-shortcut" href="{% url 'admin:codepulse_email' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "mail" %}</span>
+          <span><strong>{% cp_t "Send email / notice" %}</strong><small>{% cp_t "Message active users by email or in-app" %}</small></span>
+        </a>
       {% endif %}
       {% if 'people' in cp_sections %}
-        <a class="cp-shortcut" href="{% url 'admin:accounts_user_changelist' %}"><strong>Users &amp; profiles</strong><span>Verify, edit profiles, ban or delete accounts</span></a>
-        <a class="cp-shortcut" href="{% url 'admin:accounts_profile_changelist' %}"><strong>Profile settings</strong><span>Languages, themes, privacy, notifications</span></a>
-        <a class="cp-shortcut" href="{% url 'admin:integrations_verificationchallenge_changelist' %}"><strong>Verification</strong><span>Platform accounts, handles, challenges</span></a>
+        <a class="cp-shortcut" href="{% url 'admin:accounts_user_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "users" %}</span>
+          <span><strong>{% cp_t "Users & profiles" %}</strong><small>{% cp_t "Verify, edit profiles, ban or delete accounts" %}</small></span>
+        </a>
+        <a class="cp-shortcut" href="{% url 'admin:accounts_profile_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "profile" %}</span>
+          <span><strong>{% cp_t "Profile settings" %}</strong><small>{% cp_t "Languages, themes, privacy, notifications" %}</small></span>
+        </a>
+        <a class="cp-shortcut" href="{% url 'admin:integrations_verificationchallenge_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "check-badge" %}</span>
+          <span><strong>{% cp_t "Verification" %}</strong><small>{% cp_t "Platform accounts, handles, challenges" %}</small></span>
+        </a>
       {% endif %}
       {% if 'competition' in cp_sections %}
-        <a class="cp-shortcut" href="{% url 'admin:competition_tournament_changelist' %}"><strong>Tournaments</strong><span>Close rounds, disqualify players, view brackets</span></a>
-        <a class="cp-shortcut" href="{% url 'admin:competition_competitionsetting_changelist' %}"><strong>Battle ratings</strong><span>Matchmaking and problem rating range</span></a>
-        <a class="cp-shortcut" href="{% url 'admin:competition_teamcompetition_changelist' %}"><strong>Team competitions</strong><span>Start, verify submissions, finish now</span></a>
-        <a class="cp-shortcut" href="{% url 'admin:competition_team_changelist' %}"><strong>Teams &amp; groups</strong><span>Members, invitations, groups, teams</span></a>
+        <a class="cp-shortcut" href="{% url 'admin:competition_tournament_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "flag" %}</span>
+          <span><strong>{% cp_t "Tournaments" %}</strong><small>{% cp_t "Close rounds, disqualify players, view brackets" %}</small></span>
+        </a>
+        <a class="cp-shortcut" href="{% url 'admin:competition_competitionsetting_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "settings" %}</span>
+          <span><strong>{% cp_t "Battle ratings" %}</strong><small>{% cp_t "Matchmaking and problem rating range" %}</small></span>
+        </a>
+        <a class="cp-shortcut" href="{% url 'admin:competition_teamcompetition_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "trophy" %}</span>
+          <span><strong>{% cp_t "Team competitions" %}</strong><small>{% cp_t "Start, verify submissions, finish now" %}</small></span>
+        </a>
+        <a class="cp-shortcut" href="{% url 'admin:competition_team_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "group" %}</span>
+          <span><strong>{% cp_t "Teams & groups" %}</strong><small>{% cp_t "Members, invitations, groups, teams" %}</small></span>
+        </a>
       {% endif %}
       {% if 'practice' in cp_sections %}
-        <a class="cp-shortcut" href="{% url 'admin:contests_problembankentry_changelist' %}"><strong>Problem bank</strong><span>Own contest problems with Codeforces fallback</span></a>
+        <a class="cp-shortcut" href="{% url 'admin:contests_problembankentry_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "book" %}</span>
+          <span><strong>{% cp_t "Problem bank" %}</strong><small>{% cp_t "Own contest problems with Codeforces fallback" %}</small></span>
+        </a>
       {% endif %}
       {% if 'security' in cp_sections %}
-        <a class="cp-shortcut" href="{% url 'admin:notifications_notification_changelist' %}"><strong>Notifications</strong><span>In-app notices and preferences</span></a>
-        <a class="cp-shortcut" href="{% url 'admin:token_blacklist_outstandingtoken_changelist' %}"><strong>Token security</strong><span>Outstanding and blacklisted tokens</span></a>
+        <a class="cp-shortcut" href="{% url 'admin:notifications_notification_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "bell" %}</span>
+          <span><strong>{% cp_t "Notifications" %}</strong><small>{% cp_t "In-app notices and preferences" %}</small></span>
+        </a>
+        <a class="cp-shortcut" href="{% url 'admin:token_blacklist_outstandingtoken_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "key" %}</span>
+          <span><strong>{% cp_t "Token security" %}</strong><small>{% cp_t "Outstanding and blacklisted tokens" %}</small></span>
+        </a>
       {% endif %}
       {% if 'website' in cp_sections %}
-        <a class="cp-shortcut" href="{% url 'admin:core_sitemodule_changelist' %}"><strong>Website sections</strong><span>Turn public sections on or off</span></a>
+        <a class="cp-shortcut" href="{% url 'admin:core_sitemodule_changelist' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "toggle" %}</span>
+          <span><strong>{% cp_t "Website sections" %}</strong><small>{% cp_t "Turn public sections on or off" %}</small></span>
+        </a>
       {% endif %}
       {% if user.is_owner %}
-        <a class="cp-shortcut cp-shortcut-accent" href="{% url 'admin:codepulse_admin_access' %}"><strong>Admin access</strong><span>Choose what each admin can open</span></a>
+        <a class="cp-shortcut cp-shortcut-accent" href="{% url 'admin:codepulse_admin_access' %}">
+          <span class="cp-shortcut-icon">{% cp_icon "shield" %}</span>
+          <span><strong>{% cp_t "Admin access" %}</strong><small>{% cp_t "Choose what each admin can open" %}</small></span>
+        </a>
       {% endif %}
     </div>
   </section>
 
   <section class="cp-panel">
     <div class="cp-panel-head">
-      <h2>Recent actions</h2>
-      <span class="cp-muted">{% if user.is_owner %}All admin changes{% else %}Your latest changes{% endif %}</span>
+      <h2>{% cp_t "Recent actions" %}</h2>
+      <span class="cp-muted">{% if user.is_owner %}{% cp_t "All admin changes" %}{% else %}{% cp_t "Your latest changes" %}{% endif %}</span>
     </div>
     {% if user.is_owner %}
       {% get_admin_log 14 as admin_log %}
@@ -146,7 +259,10 @@
       {% get_admin_log 12 as admin_log for_user user %}
     {% endif %}
     {% if not admin_log %}
-      <p class="cp-empty">No recent admin actions yet.</p>
+      <div class="cp-empty-state">
+        {% cp_icon "history" %}
+        <p class="cp-empty">{% cp_t "No recent admin actions yet." %}</p>
+      </div>
     {% else %}
       <ul class="cp-action-list">
         {% for entry in admin_log %}
@@ -158,7 +274,7 @@
               {% else %}
                 <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
               {% endif %}
-              <small>{% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% else %}Unknown content{% endif %} · {{ entry.user|default:"system" }} · {{ entry.action_time|timesince }} ago</small>
+              <small>{% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% else %}{% cp_t "Unknown content" %}{% endif %} · {{ entry.user|default:"system" }} · {{ entry.action_time|timesince }}{% if LANGUAGE_CODE|slice:":2" == "fa" %} پیش{% else %} ago{% endif %}</small>
             </div>
           </li>
         {% endfor %}

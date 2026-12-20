@@ -1,124 +1,242 @@
-{% load i18n %}
-<aside class="cp-sidebar" aria-label="Control center navigation">
-  {% if 'people' in cp_sections %}
-    <div class="cp-sidebar-search">
-      <form action="{% url 'admin:accounts_user_changelist' %}" method="get" role="search">
-        <label class="visually-hidden" for="cp-user-search">Search users</label>
-        <input id="cp-user-search" type="search" name="q" placeholder="Search users…" autocomplete="off">
-        <button type="submit" aria-label="Search users">↵</button>
-      </form>
-    </div>
-  {% endif %}
+{% load i18n admin_ui %}
+<aside class="cp-sidebar" id="cp-sidebar" aria-label="{% cp_t 'Control center navigation' %}">
+  <div class="cp-sidebar-top">
+    {% if 'people' in cp_sections %}
+      <div class="cp-sidebar-search">
+        <form action="{% url 'admin:accounts_user_changelist' %}" method="get" role="search">
+          <label class="visually-hidden" for="cp-user-search">{% cp_t "Search users" %}</label>
+          <span class="cp-search-icon" aria-hidden="true">{% cp_icon "search" %}</span>
+          <input id="cp-user-search" type="search" name="q" placeholder="{% cp_t 'Search users…' %}" autocomplete="off">
+          <button type="submit" aria-label="{% cp_t 'Search users' %}">{% cp_icon "arrow-right" %}</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
 
-  <nav class="cp-nav" aria-label="Sections">
-    <a class="cp-nav-link cp-nav-dashboard" href="{% url 'admin:index' %}">
-      <span class="cp-nav-icon">◈</span> Dashboard
+  <nav class="cp-nav" aria-label="{% cp_t 'Sections' %}">
+    <a class="cp-nav-link cp-nav-dashboard" href="{% url 'admin:index' %}" data-tooltip="{% cp_t 'Dashboard' %}">
+      {% cp_icon "dashboard" %}<span class="cp-nav-label">{% cp_t "Dashboard" %}</span>
     </a>
 
     {% if user.is_owner or 'random_competition' in cp_sections or 'competition_history' in cp_sections or 'player_history' in cp_sections or 'email' in cp_sections or 'website' in cp_sections %}
       <div class="cp-nav-section">
-        <p class="cp-nav-heading">Control center</p>
+        <p class="cp-nav-heading">{% cp_t "Control center" %}</p>
         {% if user.is_owner %}
-          <a class="cp-nav-link" href="{% url 'admin:codepulse_admin_access' %}"><span class="cp-nav-icon">⚿</span> Admin access</a>
-          <a class="cp-nav-link" href="{% url 'admin:codepulse_create_admin' %}"><span class="cp-nav-icon">＋</span> Create admin</a>
+          <a class="cp-nav-link" href="{% url 'admin:codepulse_admin_access' %}" data-tooltip="{% cp_t 'Admin access' %}">
+            {% cp_icon "shield" %}<span class="cp-nav-label">{% cp_t "Admin access" %}</span>
+          </a>
+          <a class="cp-nav-link" href="{% url 'admin:codepulse_create_admin' %}" data-tooltip="{% cp_t 'Create admin' %}">
+            {% cp_icon "plus" %}<span class="cp-nav-label">{% cp_t "Create admin" %}</span>
+          </a>
         {% endif %}
         {% if 'random_competition' in cp_sections %}
-          <a class="cp-nav-link" href="{% url 'admin:codepulse_random_competition' %}"><span class="cp-nav-icon">⚔</span> Random competition</a>
+          <a class="cp-nav-link" href="{% url 'admin:codepulse_random_competition' %}" data-tooltip="{% cp_t 'Random competition' %}">
+            {% cp_icon "swords" %}<span class="cp-nav-label">{% cp_t "Random competition" %}</span>
+          </a>
         {% endif %}
         {% if 'competition_history' in cp_sections %}
-          <a class="cp-nav-link" href="{% url 'admin:codepulse_competition_history' %}"><span class="cp-nav-icon">◷</span> Competition history</a>
+          <a class="cp-nav-link" href="{% url 'admin:codepulse_competition_history' %}" data-tooltip="{% cp_t 'Competition history' %}">
+            {% cp_icon "history" %}<span class="cp-nav-label">{% cp_t "Competition history" %}</span>
+          </a>
         {% endif %}
         {% if 'player_history' in cp_sections %}
-          <a class="cp-nav-link" href="{% url 'admin:codepulse_player_history' %}"><span class="cp-nav-icon">▤</span> Player history</a>
+          <a class="cp-nav-link" href="{% url 'admin:codepulse_player_history' %}" data-tooltip="{% cp_t 'Player history' %}">
+            {% cp_icon "list" %}<span class="cp-nav-label">{% cp_t "Player history" %}</span>
+          </a>
         {% endif %}
         {% if 'email' in cp_sections %}
-          <a class="cp-nav-link" href="{% url 'admin:codepulse_email' %}"><span class="cp-nav-icon">✉</span> Send email / notice</a>
+          <a class="cp-nav-link" href="{% url 'admin:codepulse_email' %}" data-tooltip="{% cp_t 'Send email / notice' %}">
+            {% cp_icon "mail" %}<span class="cp-nav-label">{% cp_t "Send email / notice" %}</span>
+          </a>
         {% endif %}
         {% if 'website' in cp_sections %}
-          <a class="cp-nav-link" href="{% url 'admin:core_sitemodule_changelist' %}"><span class="cp-nav-icon">⏻</span> Website sections</a>
+          <a class="cp-nav-link" href="{% url 'admin:core_sitemodule_changelist' %}" data-tooltip="{% cp_t 'Website sections' %}">
+            {% cp_icon "toggle" %}<span class="cp-nav-label">{% cp_t "Website sections" %}</span>
+          </a>
         {% endif %}
       </div>
     {% endif %}
 
     {% if 'people' in cp_sections %}
       <div class="cp-nav-section">
-        <p class="cp-nav-heading">People &amp; profiles</p>
-        <a class="cp-nav-link" href="{% url 'admin:accounts_user_changelist' %}"><span class="cp-nav-icon">◉</span> Users</a>
-        <a class="cp-nav-link" href="{% url 'admin:accounts_profile_changelist' %}"><span class="cp-nav-icon">◎</span> Profiles</a>
-        <a class="cp-nav-link" href="{% url 'admin:integrations_platformaccount_changelist' %}"><span class="cp-nav-icon">⌘</span> Platform accounts</a>
-        <a class="cp-nav-link" href="{% url 'admin:integrations_verificationchallenge_changelist' %}"><span class="cp-nav-icon">✓</span> Verification challenges</a>
-        <a class="cp-nav-link" href="{% url 'admin:integrations_syncrecord_changelist' %}"><span class="cp-nav-icon">↻</span> Sync records</a>
+        <p class="cp-nav-heading">{% cp_t "People & profiles" %}</p>
+        <a class="cp-nav-link" href="{% url 'admin:accounts_user_changelist' %}" data-tooltip="{% cp_t 'Users' %}">
+          {% cp_icon "users" %}<span class="cp-nav-label">{% cp_t "Users" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:accounts_profile_changelist' %}" data-tooltip="{% cp_t 'Profiles' %}">
+          {% cp_icon "profile" %}<span class="cp-nav-label">{% cp_t "Profiles" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:integrations_platformaccount_changelist' %}" data-tooltip="{% cp_t 'Platform accounts' %}">
+          {% cp_icon "link" %}<span class="cp-nav-label">{% cp_t "Platform accounts" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:integrations_verificationchallenge_changelist' %}" data-tooltip="{% cp_t 'Verification challenges' %}">
+          {% cp_icon "check-badge" %}<span class="cp-nav-label">{% cp_t "Verification challenges" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:integrations_syncrecord_changelist' %}" data-tooltip="{% cp_t 'Sync records' %}">
+          {% cp_icon "refresh" %}<span class="cp-nav-label">{% cp_t "Sync records" %}</span>
+        </a>
       </div>
     {% endif %}
 
     {% if 'community' in cp_sections %}
       <div class="cp-nav-section">
-        <p class="cp-nav-heading">Community</p>
-        <a class="cp-nav-link" href="{% url 'admin:friends_friendrequest_changelist' %}"><span class="cp-nav-icon">＋</span> Friend requests</a>
-        <a class="cp-nav-link" href="{% url 'admin:friends_friendship_changelist' %}"><span class="cp-nav-icon">∞</span> Friendships</a>
-        <a class="cp-nav-link" href="{% url 'admin:groups_group_changelist' %}"><span class="cp-nav-icon">▦</span> Groups</a>
-        <a class="cp-nav-link" href="{% url 'admin:groups_groupmember_changelist' %}"><span class="cp-nav-icon">▤</span> Group members</a>
-        <a class="cp-nav-link" href="{% url 'admin:goals_goal_changelist' %}"><span class="cp-nav-icon">★</span> Goals</a>
-        <a class="cp-nav-link" href="{% url 'admin:goals_goalprogress_changelist' %}"><span class="cp-nav-icon">↗</span> Goal progress</a>
+        <p class="cp-nav-heading">{% cp_t "Community" %}</p>
+        <a class="cp-nav-link" href="{% url 'admin:friends_friendrequest_changelist' %}" data-tooltip="{% cp_t 'Friend requests' %}">
+          {% cp_icon "user-plus" %}<span class="cp-nav-label">{% cp_t "Friend requests" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:friends_friendship_changelist' %}" data-tooltip="{% cp_t 'Friendships' %}">
+          {% cp_icon "heart" %}<span class="cp-nav-label">{% cp_t "Friendships" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:groups_group_changelist' %}" data-tooltip="{% cp_t 'Groups' %}">
+          {% cp_icon "group" %}<span class="cp-nav-label">{% cp_t "Groups" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:groups_groupmember_changelist' %}" data-tooltip="{% cp_t 'Group members' %}">
+          {% cp_icon "users" %}<span class="cp-nav-label">{% cp_t "Group members" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:goals_goal_changelist' %}" data-tooltip="{% cp_t 'Goals' %}">
+          {% cp_icon "target" %}<span class="cp-nav-label">{% cp_t "Goals" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:goals_goalprogress_changelist' %}" data-tooltip="{% cp_t 'Goal progress' %}">
+          {% cp_icon "trend" %}<span class="cp-nav-label">{% cp_t "Goal progress" %}</span>
+        </a>
       </div>
     {% endif %}
 
     {% if 'competition' in cp_sections %}
       <div class="cp-nav-section">
-        <p class="cp-nav-heading">Competition</p>
-        <a class="cp-nav-link" href="{% url 'admin:competition_competitionsetting_changelist' %}"><span class="cp-nav-icon">⚙</span> Competition settings</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_competitiveprofile_changelist' %}"><span class="cp-nav-icon">◈</span> Competitive ratings</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_battle_changelist' %}"><span class="cp-nav-icon">⚔</span> Battles</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_matchmakingticket_changelist' %}"><span class="cp-nav-icon">⌛</span> Matchmaking queue</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_tournament_changelist' %}"><span class="cp-nav-icon">♛</span> Tournaments</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_tournamentregistration_changelist' %}"><span class="cp-nav-icon">▥</span> Tournament players</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_tournamentmatch_changelist' %}"><span class="cp-nav-icon">⛨</span> Tournament matches</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_trophy_changelist' %}"><span class="cp-nav-icon">🏆</span> Trophies</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_team_changelist' %}"><span class="cp-nav-icon">♜</span> Teams</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_teammembership_changelist' %}"><span class="cp-nav-icon">☰</span> Team members</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_teaminvitation_changelist' %}"><span class="cp-nav-icon">✉</span> Team invitations</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_teamcompetition_changelist' %}"><span class="cp-nav-icon">⚑</span> Team competitions</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_teamregistration_changelist' %}"><span class="cp-nav-icon">▣</span> Team registrations</a>
-        <a class="cp-nav-link" href="{% url 'admin:competition_teamsubmission_changelist' %}"><span class="cp-nav-icon">✓</span> Team submissions</a>
+        <p class="cp-nav-heading">{% cp_t "Competition" %}</p>
+        <a class="cp-nav-link" href="{% url 'admin:competition_competitionsetting_changelist' %}" data-tooltip="{% cp_t 'Competition settings' %}">
+          {% cp_icon "settings" %}<span class="cp-nav-label">{% cp_t "Competition settings" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_competitiveprofile_changelist' %}" data-tooltip="{% cp_t 'Competitive ratings' %}">
+          {% cp_icon "gauge" %}<span class="cp-nav-label">{% cp_t "Competitive ratings" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_battle_changelist' %}" data-tooltip="{% cp_t 'Battles' %}">
+          {% cp_icon "swords" %}<span class="cp-nav-label">{% cp_t "Battles" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_matchmakingticket_changelist' %}" data-tooltip="{% cp_t 'Matchmaking queue' %}">
+          {% cp_icon "hourglass" %}<span class="cp-nav-label">{% cp_t "Matchmaking queue" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_tournament_changelist' %}" data-tooltip="{% cp_t 'Tournaments' %}">
+          {% cp_icon "flag" %}<span class="cp-nav-label">{% cp_t "Tournaments" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_tournamentregistration_changelist' %}" data-tooltip="{% cp_t 'Tournament players' %}">
+          {% cp_icon "list" %}<span class="cp-nav-label">{% cp_t "Tournament players" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_tournamentmatch_changelist' %}" data-tooltip="{% cp_t 'Tournament matches' %}">
+          {% cp_icon "table" %}<span class="cp-nav-label">{% cp_t "Tournament matches" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_trophy_changelist' %}" data-tooltip="{% cp_t 'Trophies' %}">
+          {% cp_icon "trophy" %}<span class="cp-nav-label">{% cp_t "Trophies" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_team_changelist' %}" data-tooltip="{% cp_t 'Teams' %}">
+          {% cp_icon "group" %}<span class="cp-nav-label">{% cp_t "Teams" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_teammembership_changelist' %}" data-tooltip="{% cp_t 'Team members' %}">
+          {% cp_icon "users" %}<span class="cp-nav-label">{% cp_t "Team members" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_teaminvitation_changelist' %}" data-tooltip="{% cp_t 'Team invitations' %}">
+          {% cp_icon "mail" %}<span class="cp-nav-label">{% cp_t "Team invitations" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_teamcompetition_changelist' %}" data-tooltip="{% cp_t 'Team competitions' %}">
+          {% cp_icon "flag" %}<span class="cp-nav-label">{% cp_t "Team competitions" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_teamregistration_changelist' %}" data-tooltip="{% cp_t 'Team registrations' %}">
+          {% cp_icon "list" %}<span class="cp-nav-label">{% cp_t "Team registrations" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:competition_teamsubmission_changelist' %}" data-tooltip="{% cp_t 'Team submissions' %}">
+          {% cp_icon "check-badge" %}<span class="cp-nav-label">{% cp_t "Team submissions" %}</span>
+        </a>
       </div>
     {% endif %}
 
     {% if 'practice' in cp_sections %}
       <div class="cp-nav-section">
-        <p class="cp-nav-heading">Contests &amp; practice</p>
-        <a class="cp-nav-link" href="{% url 'admin:contests_contest_changelist' %}"><span class="cp-nav-icon">▤</span> Contests</a>
-        <a class="cp-nav-link" href="{% url 'admin:contests_contestproblem_changelist' %}"><span class="cp-nav-icon">▥</span> Contest problems</a>
-        <a class="cp-nav-link" href="{% url 'admin:contests_problembankentry_changelist' %}"><span class="cp-nav-icon">＋</span> Problem bank</a>
-        <a class="cp-nav-link" href="{% url 'admin:contests_ratinghistory_changelist' %}"><span class="cp-nav-icon">↗</span> Rating history</a>
-        <a class="cp-nav-link" href="{% url 'admin:contests_upcomingcontest_changelist' %}"><span class="cp-nav-icon">◷</span> Upcoming contests</a>
-        <a class="cp-nav-link" href="{% url 'admin:problems_problem_changelist' %}"><span class="cp-nav-icon">◇</span> Problems</a>
-        <a class="cp-nav-link" href="{% url 'admin:problems_problemattempt_changelist' %}"><span class="cp-nav-icon">▷</span> Problem attempts</a>
-        <a class="cp-nav-link" href="{% url 'admin:reviews_review_changelist' %}"><span class="cp-nav-icon">↺</span> Reviews</a>
-        <a class="cp-nav-link" href="{% url 'admin:reviews_reviewevent_changelist' %}"><span class="cp-nav-icon">•</span> Review events</a>
-        <a class="cp-nav-link" href="{% url 'admin:daily_dailystage_changelist' %}"><span class="cp-nav-icon">☀</span> Daily stages</a>
-        <a class="cp-nav-link" href="{% url 'admin:daily_recommendationlog_changelist' %}"><span class="cp-nav-icon">≡</span> Recommendation log</a>
-        <a class="cp-nav-link" href="{% url 'admin:daily_recommendationfeedback_changelist' %}"><span class="cp-nav-icon">✎</span> Recommendation feedback</a>
-        <a class="cp-nav-link" href="{% url 'admin:learning_learningpath_changelist' %}"><span class="cp-nav-icon">▤</span> Learning paths</a>
-        <a class="cp-nav-link" href="{% url 'admin:learning_learningtopic_changelist' %}"><span class="cp-nav-icon">▥</span> Learning topics</a>
-        <a class="cp-nav-link" href="{% url 'admin:learning_pathenrollment_changelist' %}"><span class="cp-nav-icon">▷</span> Path enrollments</a>
-        <a class="cp-nav-link" href="{% url 'admin:learning_learningprogress_changelist' %}"><span class="cp-nav-icon">↗</span> Learning progress</a>
+        <p class="cp-nav-heading">{% cp_t "Contests & practice" %}</p>
+        <a class="cp-nav-link" href="{% url 'admin:contests_contest_changelist' %}" data-tooltip="{% cp_t 'Contests' %}">
+          {% cp_icon "table" %}<span class="cp-nav-label">{% cp_t "Contests" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:contests_contestproblem_changelist' %}" data-tooltip="{% cp_t 'Contest problems' %}">
+          {% cp_icon "list" %}<span class="cp-nav-label">{% cp_t "Contest problems" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:contests_problembankentry_changelist' %}" data-tooltip="{% cp_t 'Problem bank' %}">
+          {% cp_icon "book" %}<span class="cp-nav-label">{% cp_t "Problem bank" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:contests_ratinghistory_changelist' %}" data-tooltip="{% cp_t 'Rating history' %}">
+          {% cp_icon "trend" %}<span class="cp-nav-label">{% cp_t "Rating history" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:contests_upcomingcontest_changelist' %}" data-tooltip="{% cp_t 'Upcoming contests' %}">
+          {% cp_icon "calendar" %}<span class="cp-nav-label">{% cp_t "Upcoming contests" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:problems_problem_changelist' %}" data-tooltip="{% cp_t 'Problems' %}">
+          {% cp_icon "book" %}<span class="cp-nav-label">{% cp_t "Problems" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:problems_problemattempt_changelist' %}" data-tooltip="{% cp_t 'Problem attempts' %}">
+          {% cp_icon "play" %}<span class="cp-nav-label">{% cp_t "Problem attempts" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:reviews_review_changelist' %}" data-tooltip="{% cp_t 'Reviews' %}">
+          {% cp_icon "repeat" %}<span class="cp-nav-label">{% cp_t "Reviews" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:reviews_reviewevent_changelist' %}" data-tooltip="{% cp_t 'Review events' %}">
+          {% cp_icon "dot" %}<span class="cp-nav-label">{% cp_t "Review events" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:daily_dailystage_changelist' %}" data-tooltip="{% cp_t 'Daily stages' %}">
+          {% cp_icon "sun" %}<span class="cp-nav-label">{% cp_t "Daily stages" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:daily_recommendationlog_changelist' %}" data-tooltip="{% cp_t 'Recommendation log' %}">
+          {% cp_icon "list" %}<span class="cp-nav-label">{% cp_t "Recommendation log" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:daily_recommendationfeedback_changelist' %}" data-tooltip="{% cp_t 'Recommendation feedback' %}">
+          {% cp_icon "edit" %}<span class="cp-nav-label">{% cp_t "Recommendation feedback" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:learning_learningpath_changelist' %}" data-tooltip="{% cp_t 'Learning paths' %}">
+          {% cp_icon "book" %}<span class="cp-nav-label">{% cp_t "Learning paths" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:learning_learningtopic_changelist' %}" data-tooltip="{% cp_t 'Learning topics' %}">
+          {% cp_icon "list" %}<span class="cp-nav-label">{% cp_t "Learning topics" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:learning_pathenrollment_changelist' %}" data-tooltip="{% cp_t 'Path enrollments' %}">
+          {% cp_icon "play" %}<span class="cp-nav-label">{% cp_t "Path enrollments" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:learning_learningprogress_changelist' %}" data-tooltip="{% cp_t 'Learning progress' %}">
+          {% cp_icon "trend" %}<span class="cp-nav-label">{% cp_t "Learning progress" %}</span>
+        </a>
       </div>
     {% endif %}
 
     {% if 'security' in cp_sections %}
       <div class="cp-nav-section">
-        <p class="cp-nav-heading">Messaging &amp; security</p>
-        <a class="cp-nav-link" href="{% url 'admin:notifications_notification_changelist' %}"><span class="cp-nav-icon">◉</span> Notifications</a>
-        <a class="cp-nav-link" href="{% url 'admin:notifications_notificationpreference_changelist' %}"><span class="cp-nav-icon">⚙</span> Notification preferences</a>
-        <a class="cp-nav-link" href="{% url 'admin:token_blacklist_outstandingtoken_changelist' %}"><span class="cp-nav-icon">⌘</span> Outstanding tokens</a>
-        <a class="cp-nav-link" href="{% url 'admin:token_blacklist_blacklistedtoken_changelist' %}"><span class="cp-nav-icon">⊗</span> Blacklisted tokens</a>
-        <a class="cp-nav-link" href="{% url 'admin:integrations_remotecatalog_changelist' %}"><span class="cp-nav-icon">◫</span> Remote catalogs</a>
+        <p class="cp-nav-heading">{% cp_t "Messaging & security" %}</p>
+        <a class="cp-nav-link" href="{% url 'admin:notifications_notification_changelist' %}" data-tooltip="{% cp_t 'Notifications' %}">
+          {% cp_icon "bell" %}<span class="cp-nav-label">{% cp_t "Notifications" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:notifications_notificationpreference_changelist' %}" data-tooltip="{% cp_t 'Notification preferences' %}">
+          {% cp_icon "sliders" %}<span class="cp-nav-label">{% cp_t "Notification preferences" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:token_blacklist_outstandingtoken_changelist' %}" data-tooltip="{% cp_t 'Outstanding tokens' %}">
+          {% cp_icon "key" %}<span class="cp-nav-label">{% cp_t "Outstanding tokens" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:token_blacklist_blacklistedtoken_changelist' %}" data-tooltip="{% cp_t 'Blacklisted tokens' %}">
+          {% cp_icon "ban" %}<span class="cp-nav-label">{% cp_t "Blacklisted tokens" %}</span>
+        </a>
+        <a class="cp-nav-link" href="{% url 'admin:integrations_remotecatalog_changelist' %}" data-tooltip="{% cp_t 'Remote catalogs' %}">
+          {% cp_icon "database" %}<span class="cp-nav-label">{% cp_t "Remote catalogs" %}</span>
+        </a>
       </div>
     {% endif %}
   </nav>
 
   <div class="cp-sidebar-footer">
     <span class="cp-sidebar-dot" aria-hidden="true"></span>
-    <span>{% if user.is_owner %}Owner access · all sections{% else %}Admin access · {{ cp_sections|length }} section(s){% endif %}</span>
+    <span class="cp-sidebar-access">
+      {% if user.is_owner %}
+        {% cp_t "Owner access · all sections" %}
+      {% else %}
+        {% cp_t "Admin access · {count} section(s)" count=cp_sections|length %}
+      {% endif %}
+    </span>
+    <button type="button" class="cp-collapse-btn" data-cp-sidebar-collapse aria-label="{% cp_t 'Collapse sidebar' %}" aria-expanded="true" title="{% cp_t 'Collapse sidebar' %}">
+      {% cp_icon "collapse" %}
+    </button>
   </div>
 </aside>

@@ -1,28 +1,71 @@
 {% extends "admin/base.html" %}
-{% load i18n static %}
+{% load i18n static admin_ui %}
+
+{% get_current_language as LANGUAGE_CODE %}
 
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:"CODEPULSE" }}{% endblock %}
+
+{% block dark-mode-vars %}
+  <script>
+    (function () {
+      try {
+        if (!window.localStorage.getItem("theme")) {
+          window.localStorage.setItem("theme", "dark");
+        }
+        document.documentElement.setAttribute("data-theme", window.localStorage.getItem("theme") || "dark");
+      } catch (error) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
+  {{ block.super }}
+{% endblock %}
 
 {% block extrastyle %}
   {{ block.super }}
   <link rel="icon" type="image/svg+xml" href="{% static 'admin/img/codepulse-logo.svg' %}">
 {% endblock %}
 
+{% block extrahead %}
+  {{ block.super }}
+  <script>
+    (function () {
+      // Django 5.2 still registers an unload listener for related-object popups.
+      // Chrome blocks unload listeners now, so use pagehide for the same cleanup.
+      if (window.addEventListener && !window.cpUnloadPatched) {
+        var originalAddEventListener = window.addEventListener;
+        window.cpUnloadPatched = true;
+        window.addEventListener = function (type, listener, options) {
+          if (type === "unload") type = "pagehide";
+          return originalAddEventListener.call(this, type, listener, options);
+        };
+      }
+      try {
+        if (window.localStorage.getItem("cp_sidebar_collapsed") === "1") {
+          document.documentElement.classList.add("cp-sidebar-collapsed");
+        }
+      } catch (error) {}
+    })();
+  </script>
+{% endblock %}
+
 {% block responsive %}
   {{ block.super }}
-  <link rel="stylesheet" href="{% static 'admin/css/codepulse-admin.css' %}?v=16">
+  <link rel="stylesheet" href="{% static 'admin/css/codepulse-admin.css' %}?v=17">
 {% endblock %}
 
 {% block branding %}
   <div class="cp-brand-wrap">
     {% if has_permission %}
-      <button type="button" class="cp-menu-toggle" aria-label="Open navigation" data-cp-menu-toggle>☰</button>
+      <button type="button" class="cp-menu-toggle" aria-label="{% cp_t 'Open navigation' %}" aria-controls="cp-sidebar" aria-expanded="false" data-cp-menu-toggle>
+        {% cp_icon "menu" %}
+      </button>
     {% endif %}
     <a class="cp-brand" href="{% url 'admin:index' %}">
-      <img class="cp-brand-logo" src="{% static 'admin/img/codepulse-logo.svg' %}" alt="" width="40" height="40">
+      <img class="cp-brand-logo" src="{% static 'admin/img/codepulse-logo.svg' %}" alt="" width="36" height="36">
       <span class="cp-brand-copy">
         <strong>CODEPULSE</strong>
-        <small>Control Center</small>
+        <small>{% cp_t "Control Center" %}</small>
       </span>
     </a>
   </div>
@@ -31,12 +74,12 @@
 {% block welcome-msg %}
   {% if has_permission %}
     <span class="cp-welcome">
-      <span class="cp-welcome-label">Signed in as</span>
-      <strong>{{ user.email }}</strong>
+      <span class="cp-welcome-label">{% cp_t "Signed in as" %}</span>
+      <strong title="{{ user.email }}">{{ user.email }}</strong>
       {% if user.is_owner %}
-        <span class="cp-role-chip cp-role-owner">Owner</span>
+        <span class="cp-role-chip cp-role-owner">{% cp_t "Owner" %}</span>
       {% else %}
-        <span class="cp-role-chip cp-role-admin">Admin</span>
+        <span class="cp-role-chip cp-role-admin">{% cp_t "Admin" %}</span>
       {% endif %}
     </span>
   {% endif %}
@@ -44,12 +87,25 @@
 
 {% block userlinks %}
   {% if has_permission %}
+    <form class="cp-language-form" method="post" action="{% url 'set_language' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <label class="visually-hidden" for="cp-language-select">{% cp_t "Language" %}</label>
+      <span class="cp-language-icon" aria-hidden="true">{% cp_icon "globe" %}</span>
+      <select id="cp-language-select" name="language" data-cp-language aria-label="{% cp_t 'Language' %}">
+        <option value="en" {% if LANGUAGE_CODE|slice:":2" == "en" %}selected{% endif %}>English</option>
+        <option value="fa" {% if LANGUAGE_CODE|slice:":2" == "fa" %}selected{% endif %}>فارسی</option>
+      </select>
+      <button type="submit" class="cp-language-submit" aria-label="{% cp_t 'Apply language' %}" title="{% cp_t 'Apply language' %}">
+        {% cp_icon "arrow-right" %}
+      </button>
+    </form>
     {% if user.has_usable_password %}
-      <a href="{% url 'admin:password_change' %}">Change password</a>
+      <a class="cp-header-link cp-password-link" href="{% url 'admin:password_change' %}">{% cp_t "Change password" %}</a>
     {% endif %}
     <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
       {% csrf_token %}
-      <button type="submit">Log out</button>
+      <button type="submit">{% cp_t "Log out" %}</button>
     </form>
     {% include "admin/color_theme_toggle.html" %}
   {% endif %}
@@ -59,10 +115,11 @@
 
 {% block nav-sidebar %}
   {% if has_permission %}
+    <div class="cp-sidebar-overlay" data-cp-sidebar-close hidden></div>
     {% include "admin/_codepulse_sidebar.html" %}
   {% endif %}
 {% endblock %}
 
 {% block extrabody %}
-  <script src="{% static 'admin/js/codepulse-admin.js' %}?v=3" defer></script>
+  <script src="{% static 'admin/js/codepulse-admin.js' %}?v=4" defer></script>
 {% endblock %}

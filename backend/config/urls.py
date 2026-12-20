@@ -88,6 +88,7 @@ router.register("notifications", NotificationViewSet, basename="notification")
 router.register("groups", GroupViewSet, basename="group")
 
 urlpatterns = [
+    path("i18n/", include("django.conf.urls.i18n")),
     path(f"{settings.ADMIN_URL_PATH.strip('/') or 'admin'}/", admin.site.urls),
     path("api/modules/", SiteModulesView.as_view(), name="site-modules"),
     path("api/token/", CodepulseTokenObtainPairView.as_view(), name="token_obtain_pair"),
