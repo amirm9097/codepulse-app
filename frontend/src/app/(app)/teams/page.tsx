@@ -66,7 +66,7 @@ export default function TeamsPage() {
     setBusy(true);
     try {
       await api(`/teams/${team.slug}/`, { method: "PATCH", body: JSON.stringify({ visibility: value }) });
-      toast(t("common.saved"));
+      toast(t("teams.visibilityUpdated"));
       void teams.reload(true);
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");
@@ -94,7 +94,7 @@ export default function TeamsPage() {
       });
       setInviteTo(null);
       setInviteUser("");
-    }, t("common.saved"));
+    }, t("teams.inviteSent"));
   }
 
   if (teams.loading && !teams.data) return <div className="page-container"><PageSkeleton /></div>;
@@ -150,7 +150,7 @@ export default function TeamsPage() {
               <li key={invitation.id} className="surface-inset flex flex-wrap items-center gap-2 p-3 text-xs">
                 <span className="flex-1">{invitation.team_name} <span className="muted">· {invitation.from_name}</span></span>
                 <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void run(() => api(`/team-invitations/${invitation.id}/accept/`, { method: "POST" }), t("teams.joined"))}>{t("teams.accept")}</button>
-                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/team-invitations/${invitation.id}/decline/`, { method: "POST" }), t("common.saved"))}>{t("teams.decline")}</button>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/team-invitations/${invitation.id}/decline/`, { method: "POST" }), t("teams.invitationDeclined"))}>{t("teams.decline")}</button>
               </li>
             ))}
           </ul>
@@ -202,7 +202,7 @@ export default function TeamsPage() {
                   <button className="btn btn-ghost btn-sm" onClick={() => void navigator.clipboard.writeText(myTeam.join_code).then(() => toast(t("teams.copied")))}>
                     <Copy size={11} /> {t("teams.copy")}
                   </button>
-                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/teams/${myTeam.slug}/regenerate_code/`, { method: "POST" }), t("common.saved"))}>
+                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/teams/${myTeam.slug}/regenerate_code/`, { method: "POST" }), t("teams.codeRegenerated"))}>
                     {t("teams.regenerate")}
                   </button>
                 </span>
@@ -244,10 +244,10 @@ export default function TeamsPage() {
                 {myTeam && (
                   <div className="mt-2 flex gap-1.5">
                     {competition.status === "registration" && !competition.my_team_registered && competition.mode === "scheduled" && (myTeam.my_role === "owner" || myTeam.my_role === "admin") && (
-                      <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void run(() => api(`/team-competitions/${competition.slug}/register/`, { method: "POST" }), t("common.saved"))}>{t("teams.register")}</button>
+                      <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void run(() => api(`/team-competitions/${competition.slug}/register/`, { method: "POST" }), t("teams.competitionRegistered"))}>{t("teams.register")}</button>
                     )}
                     {competition.status === "registration" && competition.mode === "private" && (
-                      <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void run(() => api(`/team-competitions/${competition.slug}/accept/`, { method: "POST" }), t("common.saved"))}>{t("teams.accept")}</button>
+                      <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void run(() => api(`/team-competitions/${competition.slug}/accept/`, { method: "POST" }), t("teams.competitionAccepted"))}>{t("teams.accept")}</button>
                     )}
                   </div>
                 )}
@@ -281,7 +281,7 @@ export default function TeamsPage() {
                   <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/teams/${myTeam.slug}/challenge/`, {
                     method: "POST",
                     body: JSON.stringify({ opponent_slug: team.slug }),
-                  }), t("common.saved"))}>
+                  }), t("teams.challengeSent"))}>
                     {t("teams.challenge")}
                   </button>
                 )}

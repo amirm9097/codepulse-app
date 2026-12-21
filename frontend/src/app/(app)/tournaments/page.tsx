@@ -33,7 +33,7 @@ export default function TournamentsPage() {
     setBusy(tournament.id);
     try {
       await api(`/tournaments/${tournament.slug}/${action}/`, { method: "POST" });
-      toast(t("common.saved"));
+      toast(t(action === "register" ? "tournaments.registerDone" : "tournaments.withdrawDone"));
       void reload(true);
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");

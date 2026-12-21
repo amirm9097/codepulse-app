@@ -58,9 +58,11 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
     <header className="sticky top-0 z-20 border-b backdrop-blur-xl" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--bg) 84%, transparent)" }}>
       <div className="flex items-center gap-3 px-4 py-3 md:px-6">
         <div className="flex flex-1 min-w-0 items-center gap-2.5">
-          <button className="icon-btn lg:hidden" onClick={onOpenMenu} aria-label={t("nav.openMenu")}>
-            <Menu size={17} />
-          </button>
+          <div className="lg:hidden">
+            <button className="icon-btn" onClick={onOpenMenu} aria-label={t("nav.openMenu")}>
+              <Menu size={17} />
+            </button>
+          </div>
           <nav className="hidden min-w-0 items-center gap-2 text-[12.5px] lg:flex" aria-label="Breadcrumb">
             <Link href={defaultRoute} className="hidden text-[var(--muted)] transition-colors hover:text-[var(--text)] xl:block">{t("app.name")}</Link>
             <span className="hidden text-[var(--line-strong)] xl:block">/</span>

@@ -24,7 +24,8 @@ class ConnectStartsVerificationTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertIn("verification", response.data)
         self.assertTrue(response.data["verification"]["code"].startswith("CP"))
-        self.assertEqual(VerificationChallenge.objects.filter(user=self.user, state="pending").count(), 1)
+        challenge = VerificationChallenge.objects.get(user=self.user, state="pending")
+        self.assertEqual(response.data["verification"]["challenge_id"], challenge.id)
 
     def test_purge_removes_only_old_unverified_accounts(self):
         stale_user = User.objects.create_user(username="stale", email="stale@example.com", password="StrongPass123!")

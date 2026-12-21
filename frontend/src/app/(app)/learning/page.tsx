@@ -27,7 +27,7 @@ export default function LearningPage() {
         method: "POST",
         body: JSON.stringify({ status }),
       });
-      toast(status === "active" ? t("learning.active") : t("learning.save"));
+      toast(status === "active" ? t("learning.started") : t("learning.savedForLater"));
       void reload(true);
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");

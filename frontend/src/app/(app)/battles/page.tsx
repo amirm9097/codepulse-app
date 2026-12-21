@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Clock, ExternalLink, Loader2, Swords, Trophy, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -23,6 +23,7 @@ type Opponent = { id: number; display_name: string; competitive_rating: number; 
 type Matchmaking = { waiting: boolean; queued_players: number; enabled: boolean };
 
 const ACTIVE = new Set(["pending", "accepted", "ready", "running"]);
+const POLL_MS = 5000;
 
 export default function BattlesPage() {
   const { t, language } = useI18n();
@@ -32,32 +33,45 @@ export default function BattlesPage() {
   const opponents = useApiResource<Opponent[]>("/battles/opponents/");
   const queue = useApiResource<Matchmaking>("/matchmaking/");
   const [busy, setBusy] = useState<string | null>(null);
+  const ticks = useRef(0);
+  const reloadList = list.reload;
+  const reloadOpponents = opponents.reload;
+  const reloadQueue = queue.reload;
 
   const active = (list.data?.battles ?? []).filter((battle) => ACTIVE.has(battle.status));
   const history = (list.data?.battles ?? []).filter((battle) => !ACTIVE.has(battle.status));
+  const verified = list.data?.verified;
 
   useEffect(() => {
-    const waiting = queue.data?.waiting || active.some((battle) => battle.status === "running");
-    if (!waiting) return;
-    const timer = setInterval(() => {
+    if (verified !== true) return;
+    ticks.current = 0;
+    const tick = () => {
       // Do not poll while the tab is in the background.
       if (document.visibilityState === "hidden") return;
-      void list.reload(true);
-      void queue.reload(true);
-    }, 8000);
-    return () => clearInterval(timer);
-    // The reload functions are stable from useApiResource; only the polling state matters here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue.data?.waiting, active.length]);
+      ticks.current += 1;
+      void reloadList(true);
+      void reloadQueue(true);
+      if (ticks.current % 3 === 0) void reloadOpponents(true);
+    };
+    const timer = window.setInterval(tick, POLL_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [verified, reloadList, reloadQueue, reloadOpponents]);
 
-  async function call(path: string, method = "POST", body?: unknown) {
+  async function call(path: string, message: string, method = "POST", body?: unknown) {
     setBusy(path);
     try {
       await api(path, {
         method,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-      toast(t("common.saved"));
+      toast(message);
       void list.reload(true);
       void queue.reload(true);
       void opponents.reload(true);
@@ -82,7 +96,6 @@ export default function BattlesPage() {
   }
 
   const competitive = list.data?.competitive;
-  const verified = list.data?.verified;
 
   return (
     <div className="page-container">
@@ -116,10 +129,10 @@ export default function BattlesPage() {
           ) : queue.data?.waiting ? (
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-[11px]"><Loader2 size={12} className="spin" /> {t("battles.waiting")}</span>
-              <button className="btn btn-outline btn-sm" disabled={busy !== null} onClick={() => void call("/matchmaking/", "DELETE")}>{t("battles.leaveQueue")}</button>
+              <button className="btn btn-outline btn-sm" disabled={busy !== null} onClick={() => void call("/matchmaking/", t("battles.leftQueue"), "DELETE")}>{t("battles.leaveQueue")}</button>
             </div>
           ) : (
-            <button className="btn btn-primary btn-sm mt-2" disabled={!verified || busy !== null} onClick={() => void call("/matchmaking/")}>
+            <button className="btn btn-primary btn-sm mt-2" disabled={!verified || busy !== null} onClick={() => void call("/matchmaking/", t("battles.queueJoined"))}>
               <Swords size={12} /> {t("battles.queue")}
             </button>
           )}
@@ -161,20 +174,20 @@ export default function BattlesPage() {
 
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {battle.status === "pending" && (isP1 ? (
-                      <button className="btn btn-outline btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/cancel/`)}>{t("battles.cancel")}</button>
+                      <button className="btn btn-outline btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/cancel/`, t("battles.cancelled"))}>{t("battles.cancel")}</button>
                     ) : (
                       <>
-                        <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/accept/`)}>{t("battles.accept")}</button>
-                        <button className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/decline/`)}>{t("battles.decline")}</button>
+                        <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/accept/`, t("battles.accepted"))}>{t("battles.accept")}</button>
+                        <button className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/decline/`, t("battles.declined"))}>{t("battles.decline")}</button>
                       </>
                     ))}
                     {(battle.status === "accepted" || battle.status === "ready") && (
-                      <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/ready/`)}>{t("battles.ready")}</button>
+                      <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/ready/`, t("battles.readySet"))}>{t("battles.ready")}</button>
                     )}
                     {battle.status === "running" && (
                       <>
-                        <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/verify/`)}>{t("battles.check")}</button>
-                        <button className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/forfeit/`)}>{t("battles.forfeit")}</button>
+                        <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/verify/`, t("battles.resultChecked"))}>{t("battles.check")}</button>
+                        <button className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={() => void call(`/battles/${battle.id}/forfeit/`, t("battles.forfeited"))}>{t("battles.forfeit")}</button>
                       </>
                     )}
                   </div>
@@ -198,7 +211,7 @@ export default function BattlesPage() {
               <button
                 className="btn btn-outline btn-sm"
                 disabled={player.in_battle || !verified || busy !== null}
-                onClick={() => void call("/battles/", "POST", { opponent_id: player.id })}
+                onClick={() => void call("/battles/", t("battles.challengeSent", { name: player.display_name }), "POST", { opponent_id: player.id })}
               >
                 {player.in_battle ? t("battles.inBattle") : t("battles.invite")}
               </button>

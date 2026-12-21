@@ -41,6 +41,16 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => authState }));
 vi.mock("@/lib/autoSync", () => ({ runAutoSync: () => Promise.resolve() }));
+vi.mock("@/lib/modules", () => ({
+  useModules: () => ({
+    modules: [],
+    loading: false,
+    isEnabled: (key?: string | null) => key !== "daily",
+    getModule: () => undefined,
+    defaultRoute: "/dashboard",
+    refresh: async () => undefined,
+  }),
+}));
 vi.mock("./Topbar", () => ({ Topbar: () => null }));
 
 function renderShell() {
@@ -88,6 +98,21 @@ describe("MobileSidebar", () => {
     expect(drawer).not.toBeNull();
     expect(drawer).toHaveClass("z-50");
     expect(container.querySelector(".overlay")).not.toBeNull();
-    expect(drawer?.querySelector("a[href='/daily']")).not.toBeNull();
+    expect(drawer?.querySelector("a[href='/problems']")).not.toBeNull();
+  });
+
+  it("keeps a disabled section in the sidebar but makes it unclickable", () => {
+    authState.user = baseUser("system");
+    const { container } = render(
+      <I18nProvider>
+        <MobileSidebar open onClose={() => undefined} />
+      </I18nProvider>,
+    );
+    const drawer = container.querySelector("aside.mobile-nav");
+    expect(drawer?.querySelector("a[href='/daily']")).toBeNull();
+    const disabled = drawer?.querySelector("[data-disabled-module='daily']");
+    expect(disabled).not.toBeNull();
+    expect(disabled).toHaveAttribute("aria-disabled", "true");
+    expect(disabled).toHaveTextContent("Daily practice");
   });
 });

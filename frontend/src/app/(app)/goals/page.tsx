@@ -72,7 +72,7 @@ export default function GoalsPage() {
   async function completeGoal(goal: Goal) {
     try {
       await api(`/goals/${goal.id}/complete/`, { method: "POST" });
-      toast(t("goals.saved"));
+      toast(t("goals.completedNow"));
       refresh();
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");

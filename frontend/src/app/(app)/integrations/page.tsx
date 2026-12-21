@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
   CloudDownload,
-  Copy,
   ExternalLink,
   Loader2,
   Plug,
@@ -27,11 +27,13 @@ import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
+import { saveVerificationCode } from "@/lib/verification";
 import type { CatalogItem, Integration, Page, SyncRecord } from "@/lib/types";
 
 export default function IntegrationsPage() {
   const { t, language } = useI18n();
   const { toast } = useToast();
+  const router = useRouter();
   const accounts = useApiResource<Page<Integration>>("/integrations/?page_size=20");
   const catalog = useApiResource<CatalogItem[]>("/integrations/catalog/");
   const [connectPlatform, setConnectPlatform] = useState<CatalogItem | null>(null);
@@ -46,7 +48,6 @@ export default function IntegrationsPage() {
   const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState("");
   const [recordsAccount, setRecordsAccount] = useState<Integration | null>(null);
-  const [verification, setVerification] = useState<{ code: string; handle: string; profile_url: string } | null>(null);
 
   const byPlatform = new Map((accounts.data?.results ?? []).map((account) => [account.platform, account]));
 
@@ -75,14 +76,25 @@ export default function IntegrationsPage() {
           body: JSON.stringify({ handle: handle.trim() }),
         });
       } else {
-        const response = await api<Integration & { verification?: { code: string; handle: string; profile_url: string } }>(
+        const response = await api<Integration & { verification?: { challenge_id: number; code: string; handle: string; profile_url: string; expires_at: string } }>(
           "/integrations/",
           {
             method: "POST",
             body: JSON.stringify({ platform: connectPlatform?.platform, handle: handle.trim() }),
           },
         );
-        if (response.verification) setVerification(response.verification);
+        if (response.verification) {
+          saveVerificationCode({
+            challengeId: response.verification.challenge_id,
+            code: response.verification.code,
+            handle: response.verification.handle,
+            profileUrl: response.verification.profile_url,
+            expiresAt: response.verification.expires_at,
+          });
+          setConnectPlatform(null);
+          router.push("/integrations/verify");
+          return;
+        }
       }
       toast(t("integrations.accountSaved"));
       setConnectPlatform(null);
@@ -371,36 +383,6 @@ export default function IntegrationsPage() {
         footer={<button className="btn btn-outline" onClick={() => setRecordsAccount(null)}>{t("common.close")}</button>}
       >
         <SyncRecords account={recordsAccount} />
-      </Modal>
-
-      <Modal
-        open={Boolean(verification)}
-        onClose={() => setVerification(null)}
-        title={t("integrations.verificationReady")}
-        description={t("integrations.verificationHint")}
-        size="sm"
-        footer={
-          <>
-            <button className="btn btn-outline" onClick={() => setVerification(null)}>{t("common.close")}</button>
-            <Link href="/integrations/verify" className="btn btn-primary" onClick={() => setVerification(null)}>
-              <ShieldCheck size={13} /> {t("integrations.goVerify")}
-            </Link>
-          </>
-        }
-      >
-        {verification && (
-          <div className="space-y-3 text-center">
-            <p className="muted text-[11px]">{verification.handle}</p>
-            <p className="surface-inset select-all py-4 font-mono text-2xl font-bold tracking-[0.18em]" style={{ color: "var(--accent)" }}>{verification.code}</p>
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => void navigator.clipboard.writeText(verification.code).then(() => toast(t("teams.copied")))}
-            >
-              <Copy size={12} /> {t("integrations.copyCode")}
-            </button>
-            <p className="muted text-[10.5px] leading-5">{t("integrations.unverifiedWarning")}</p>
-          </div>
-        )}
       </Modal>
 
       <ConfirmDialog

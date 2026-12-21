@@ -92,7 +92,7 @@ export default function ProblemsPage() {
       });
       if (detail?.id === updated.id) setDetail(updated);
       refresh();
-      toast(t(updated.is_bookmarked ? "problems.bookmark" : "problems.unbookmark"));
+      toast(t(updated.is_bookmarked ? "problems.bookmarked" : "problems.bookmarkRemoved"));
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");
     }
@@ -122,7 +122,8 @@ export default function ProblemsPage() {
         method: "POST",
         body: JSON.stringify({ ids: selected, operation, ...body }),
       });
-      toast(t("problems.bulkDone", { count: result.updated ?? result.deleted ?? selected.length }));
+      const doneKey = operation === "delete" ? "problems.bulkDeleted" : operation === "bookmark" ? "problems.bulkBookmarked" : "problems.bulkStatusUpdated";
+      toast(t(doneKey, { count: result.updated ?? result.deleted ?? selected.length }));
       setSelected([]);
       setBulkDelete(false);
       refresh();
@@ -166,7 +167,7 @@ export default function ProblemsPage() {
       const fresh = await api<Problem>(`/problems/${detail.id}/`);
       setDetail(fresh);
       setAttempt({ outcome: "solved", duration: "", note: "" });
-      toast(t("problems.addAttempt"));
+      toast(t("problems.attemptSaved"));
       refresh();
     } catch (err) {
       setAttemptError(err instanceof Error ? err.message : t("errors.generic"));

@@ -152,7 +152,7 @@ export default function ContestsPage() {
     setBusy(true);
     try {
       await api(`/contests/${deleteTarget.id}/`, { method: "DELETE" });
-      toast(t("common.delete"));
+      toast(t("contests.deleted"));
       setDeleteTarget(null);
       if (detail?.id === deleteTarget.id) setDetail(null);
       refreshAll();

@@ -85,7 +85,8 @@ class ContestAPITests(TestCase):
         fetch.return_value = [{
             "name": "Codeforces Round X", "platform": "codeforces", "external_id": "999",
             "url": "https://codeforces.com/contest/999",
-            "start_at": "2026-12-20T14:35:00+00:00", "duration_minutes": 120, "kind": "CF",
+            "start_at": (timezone.now() + timedelta(days=1)).replace(microsecond=0).isoformat(),
+            "duration_minutes": 120, "kind": "CF",
         }]
         response = self.client.get("/api/contests/discover/?platform=codeforces")
         self.assertEqual(response.status_code, 200)

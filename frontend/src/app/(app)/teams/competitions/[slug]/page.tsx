@@ -33,7 +33,7 @@ export default function TeamCompetitionPage() {
     setBusy(true);
     try {
       await api(`/team-competitions/${params.slug}/verify/`, { method: "POST" });
-      toast(t("common.saved"));
+      toast(t("teams.resultsChecked"));
       void reload(true);
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");

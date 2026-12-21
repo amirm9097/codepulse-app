@@ -159,7 +159,7 @@ export default function FriendsPage() {
                 <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void run(() => api(`/friends/requests/${row.id}/accept/`, { method: "POST" }), t("friends.nowFriends"))}>
                   <Check size={12} /> {t("teams.accept")}
                 </button>
-                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/friends/requests/${row.id}/decline/`, { method: "POST" }), t("common.saved"))}>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/friends/requests/${row.id}/decline/`, { method: "POST" }), t("friends.requestDeclined"))}>
                   {t("teams.decline")}
                 </button>
               </li>

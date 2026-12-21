@@ -78,7 +78,7 @@ export default function SettingsPage() {
         country: form.country ?? "",
         timezone: form.timezone ?? "UTC",
       });
-      toast(t("settings.saved"));
+      toast(t("settings.profileSaved"));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("settings.savedFailed"));
     } finally {
@@ -153,7 +153,7 @@ export default function SettingsPage() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      toast(t("common.export"));
+      toast(t("settings.exported"));
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");
     }
@@ -227,9 +227,9 @@ export default function SettingsPage() {
                           if (!file) return;
                           try {
                             await uploadAvatar(file);
-                            toast(t("settings.saved"));
+                            toast(t("settings.avatarUpdated"));
                           } catch (err) {
-                            toast(err instanceof Error ? err.message : t("settings.savedFailed"), "error");
+                            toast(err instanceof Error ? err.message : t("settings.photoFailed"), "error");
                           }
                         }}
                       />
@@ -243,7 +243,7 @@ export default function SettingsPage() {
                             await deleteAvatar();
                             toast(t("settings.avatarRemoved"));
                           } catch (err) {
-                            toast(err instanceof Error ? err.message : t("settings.savedFailed"), "error");
+                            toast(err instanceof Error ? err.message : t("settings.photoFailed"), "error");
                           }
                         }}
                       >

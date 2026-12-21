@@ -211,6 +211,9 @@ html[dir="rtl"] .nav-link:hover { transform: translateX(-2px); }
 .nav-link.active::before { content: ""; position: absolute; inset-inline-start: -1px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); }
 .nav-link svg { color: var(--muted); }
 .nav-link.active svg, .nav-link:hover svg { color: var(--accent); }
+.nav-link.is-disabled { color: var(--muted); opacity: 0.55; cursor: not-allowed; }
+.nav-link.is-disabled:hover { background: transparent; color: var(--muted); transform: none; }
+.nav-link.is-disabled svg, .nav-link.is-disabled:hover svg { color: var(--muted); }
 
 /* ---------- badges ---------- */
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; font-size: 0.68rem; font-weight: 550; line-height: 1.5; border: 1px solid transparent; white-space: nowrap; }

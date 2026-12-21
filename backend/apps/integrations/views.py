@@ -92,6 +92,7 @@ class PlatformAccountViewSet(viewsets.ModelViewSet):
                 account.delete()
                 return Response({"detail": str(exc), exc.field: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
             payload["verification"] = {
+                "challenge_id": challenge.id,
                 "code": code,
                 "handle": challenge.handle,
                 "expires_at": challenge.expires_at,

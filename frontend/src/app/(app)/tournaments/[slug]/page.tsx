@@ -29,7 +29,7 @@ export default function TournamentDetailPage() {
     setBusy(action);
     try {
       await api(`/tournaments/${params.slug}/${action}/`, { method: "POST" });
-      toast(t("common.saved"));
+      toast(t(action === "register" ? "tournaments.registerDone" : "tournaments.withdrawDone"));
       void reload(true);
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");
@@ -43,7 +43,7 @@ export default function TournamentDetailPage() {
     setBusy(String(matchId));
     try {
       await api(`/tournaments/${params.slug}/matches/${matchId}/verify/`, { method: "POST" });
-      toast(t("common.saved"));
+      toast(t("tournaments.matchChecked"));
       void reload(true);
     } catch (err) {
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");

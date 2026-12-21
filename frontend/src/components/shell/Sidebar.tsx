@@ -76,7 +76,7 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
 
       <nav className="scroll-thin flex-1 overflow-y-auto px-2.5 py-5">
         {groups.map((group) => {
-          const items = NAV_ITEMS.filter((item) => item.group === group.id && isEnabled(item.module));
+          const items = NAV_ITEMS.filter((item) => item.group === group.id);
           if (items.length === 0) return null;
           return (
             <div key={group.id} className="mb-5">
@@ -84,6 +84,21 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
               <div className="space-y-0.5">
                 {items.map((item) => {
                   const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const enabled = isEnabled(item.module);
+                  if (!enabled) {
+                    return (
+                      <span
+                        key={item.href}
+                        className={cn("nav-link is-disabled", collapsed && "justify-center px-0")}
+                        aria-disabled="true"
+                        data-disabled-module={item.module}
+                        title={`${t(item.key)} — ${t("modules.disabledTitle")}`}
+                      >
+                        <item.icon size={16} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+                        {!collapsed && <span className="truncate">{t(item.key)}</span>}
+                      </span>
+                    );
+                  }
                   return (
                     <Link
                       key={item.href}

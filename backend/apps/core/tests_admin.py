@@ -654,7 +654,7 @@ class AdminUiTests(TestCase):
         self.assertContains(response, 'name="language"')
         self.assertContains(response, "codepulse-admin")
         self.assertContains(response, "?v=4")
-        self.assertContains(response, "?v=17")
+        self.assertContains(response, "?v=19")
 
         login = self.client_class().get(f"{ADMIN_PATH}/login/")
         self.assertEqual(login.status_code, 200)
