@@ -18,6 +18,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(0xFF080B09);
+        getWindow().setNavigationBarColor(0xFF080B09);
+        getWindow().getDecorView().setBackgroundColor(0xFF080B09);
         if (getIntent() != null && getIntent().getDataString() != null) {
             startUrl = getIntent().getDataString();
         }

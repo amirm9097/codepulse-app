@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Net;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -10,6 +12,7 @@ namespace CodePulse
     static class Program
     {
         public const string DefaultUrl = "https://codepulse-app-ten.vercel.app";
+        public const string AppVersion = "1.1.0";
 
         [STAThread]
         static void Main(string[] args)
@@ -30,6 +33,8 @@ namespace CodePulse
     {
         private readonly string startUrl;
         private readonly WebView2 web = new WebView2();
+        private readonly Panel updateBar = new Panel();
+        private readonly LinkLabel updateLink = new LinkLabel();
 
         public MainForm(string url)
         {
@@ -40,8 +45,43 @@ namespace CodePulse
             MinimumSize = new Size(360, 480);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(8, 11, 9);
+            try
+            {
+                Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            }
+            catch
+            {
+            }
+            web.DefaultBackgroundColor = Color.FromArgb(8, 11, 9);
+
+            updateBar.BackColor = Color.FromArgb(18, 40, 27);
+            updateBar.Height = 36;
+            updateBar.Margin = new Padding(0);
+            updateBar.Visible = false;
+            updateBar.Dock = DockStyle.Fill;
+            updateLink.Dock = DockStyle.Fill;
+            updateLink.Margin = new Padding(0);
+            updateLink.TextAlign = ContentAlignment.MiddleCenter;
+            updateLink.LinkColor = Color.FromArgb(74, 222, 128);
+            updateLink.ActiveLinkColor = Color.White;
+            updateLink.VisitedLinkColor = Color.FromArgb(74, 222, 128);
+            updateLink.LinkClicked += OnUpdateClick;
+            updateBar.Controls.Add(updateLink);
+
             web.Dock = DockStyle.Fill;
-            Controls.Add(web);
+            web.Margin = new Padding(0);
+
+            TableLayoutPanel layout = new TableLayoutPanel();
+            layout.Dock = DockStyle.Fill;
+            layout.ColumnCount = 1;
+            layout.RowCount = 2;
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            layout.Controls.Add(updateBar, 0, 0);
+            layout.Controls.Add(web, 0, 1);
+            Controls.Add(layout);
+
             Load += OnLoad;
         }
 
@@ -78,6 +118,7 @@ namespace CodePulse
                     }
                 };
                 web.Source = new Uri(startUrl);
+                CheckForUpdate();
             }
             catch (Exception ex)
             {
@@ -88,6 +129,69 @@ namespace CodePulse
                     MessageBoxIcon.Error);
                 Close();
             }
+        }
+
+        private void CheckForUpdate()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string latest;
+                try
+                {
+                    Uri versionUri = new Uri(new Uri(startUrl), "/downloads/version.txt");
+                    using (WebClient client = new WebClient())
+                    {
+                        client.Headers["Cache-Control"] = "no-cache";
+                        latest = client.DownloadString(versionUri).Trim();
+                    }
+                }
+                catch
+                {
+                    return;
+                }
+                if (latest.Length == 0 || latest.Length > 20 || !char.IsDigit(latest[0])) return;
+                if (CompareVersions(latest, Program.AppVersion) <= 0) return;
+                try
+                {
+                    BeginInvoke((Action)delegate { ShowUpdate(latest); });
+                }
+                catch
+                {
+                }
+            });
+        }
+
+        private void ShowUpdate(string latest)
+        {
+            updateLink.Text = "New CODEPULSE version " + latest + " is available - click here to download";
+            updateBar.Visible = true;
+        }
+
+        private void OnUpdateClick(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            try
+            {
+                OpenExternal(new Uri(new Uri(startUrl), "/#download").ToString());
+            }
+            catch
+            {
+            }
+        }
+
+        private static int CompareVersions(string a, string b)
+        {
+            string[] pa = a.Split('.');
+            string[] pb = b.Split('.');
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int va = 0;
+                int vb = 0;
+                if (i < pa.Length) int.TryParse(pa[i].Trim(), out va);
+                if (i < pb.Length) int.TryParse(pb[i].Trim(), out vb);
+                if (va != vb) return va < vb ? -1 : 1;
+            }
+            return 0;
         }
 
         private bool IsInternal(string uri)

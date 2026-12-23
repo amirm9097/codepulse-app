@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the tiny Windows wrapper. Needs Git Bash (or MSYS) on Windows.
-# Output: frontend/public/downloads/CODEPULSE-windows-x64.zip
+# Build the tiny Windows wrapper and its installer. Needs Git Bash (or MSYS) on Windows.
+# Output: frontend/public/downloads/CODEPULSE-Setup-1.1.0.exe
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -8,28 +8,31 @@ HERE="$ROOT/apps/windows"
 OUT="$ROOT/frontend/public/downloads"
 BUILD="${TMPDIR:-/tmp}/codepulse-win-build"
 WV2_VERSION="1.0.4402.50"
+VERSION="1.1.0"
 CSC="${CSC:-/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe}"
 
 mkdir -p "$BUILD" "$OUT"
 
-if [ ! -f "$BUILD/wv2.nupkg" ]; then
+if [ ! -f "$BUILD/wv2.nupkg" ] && [ ! -f "$BUILD/Microsoft.Web.WebView2.Core.dll" ]; then
   curl -fsSL -o "$BUILD/wv2.nupkg" \
     "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$WV2_VERSION/microsoft.web.webview2.$WV2_VERSION.nupkg"
 fi
 
-rm -rf "$BUILD/pkg" && mkdir -p "$BUILD/pkg"
-unzip -q -o "$BUILD/wv2.nupkg" \
-  "lib/net462/Microsoft.Web.WebView2.Core.dll" \
-  "lib/net462/Microsoft.Web.WebView2.WinForms.dll" \
-  "runtimes/win-x64/native/WebView2Loader.dll" \
-  -d "$BUILD/pkg"
-
-cp "$BUILD/pkg/lib/net462/Microsoft.Web.WebView2.Core.dll" "$BUILD/"
-cp "$BUILD/pkg/lib/net462/Microsoft.Web.WebView2.WinForms.dll" "$BUILD/"
-cp "$BUILD/pkg/runtimes/win-x64/native/WebView2Loader.dll" "$BUILD/"
+if [ ! -f "$BUILD/Microsoft.Web.WebView2.Core.dll" ]; then
+  rm -rf "$BUILD/pkg" && mkdir -p "$BUILD/pkg"
+  unzip -q -o "$BUILD/wv2.nupkg" \
+    "lib/net462/Microsoft.Web.WebView2.Core.dll" \
+    "lib/net462/Microsoft.Web.WebView2.WinForms.dll" \
+    "runtimes/win-x64/native/WebView2Loader.dll" \
+    -d "$BUILD/pkg"
+  cp "$BUILD/pkg/lib/net462/Microsoft.Web.WebView2.Core.dll" "$BUILD/"
+  cp "$BUILD/pkg/lib/net462/Microsoft.Web.WebView2.WinForms.dll" "$BUILD/"
+  cp "$BUILD/pkg/runtimes/win-x64/native/WebView2Loader.dll" "$BUILD/"
+fi
 
 BUILD_WIN="$(cygpath -w "$BUILD")"
 HERE_WIN="$(cygpath -w "$HERE")"
+OUT_WIN="$(cygpath -w "$OUT")"
 
 ICON_ARGS=()
 if [ -f "$HERE/icon.ico" ]; then
@@ -41,13 +44,27 @@ fi
   -r:"$BUILD_WIN\\Microsoft.Web.WebView2.Core.dll" -r:"$BUILD_WIN\\Microsoft.Web.WebView2.WinForms.dll" \
   "${ICON_ARGS[@]}" -out:"$BUILD_WIN\\CODEPULSE.exe" "$HERE_WIN\\Program.cs"
 
-OUT_WIN="$(cygpath -w "$OUT")"
+"$CSC" -nologo -target:winexe -platform:x64 -optimize+ \
+  -r:System.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll \
+  -out:"$BUILD_WIN\\uninstall.exe" "$HERE_WIN\\Uninstaller.cs"
+
+rm -f "$BUILD"/*.gz
+for name in CODEPULSE.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.WinForms.dll WebView2Loader.dll uninstall.exe; do
+  python -c "import gzip, shutil, sys; src = open(sys.argv[1], 'rb'); dst = gzip.GzipFile(sys.argv[2], 'wb', 9, mtime=0); shutil.copyfileobj(src, dst); dst.close(); src.close()" \
+    "$BUILD/$name" "$BUILD/$name.gz"
+done
+
+RES_ARGS=()
+for name in CODEPULSE.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.WinForms.dll WebView2Loader.dll uninstall.exe; do
+  RES_ARGS+=("-resource:$BUILD_WIN\\$name.gz,$name.gz")
+done
+
+rm -f "$OUT"/CODEPULSE-Setup-*.exe
+SETUP_WIN="$OUT_WIN\\CODEPULSE-Setup-$VERSION.exe"
+"$CSC" -nologo -target:winexe -platform:x64 -optimize+ \
+  -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll \
+  "${ICON_ARGS[@]}" "${RES_ARGS[@]}" \
+  -out:"$SETUP_WIN" "$HERE_WIN\\Installer.cs"
+
 rm -f "$OUT/CODEPULSE-windows-x64.zip"
-cd "$BUILD"
-python -c "import zipfile, sys; z = zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED, compresslevel=9); [z.write(name) for name in sys.argv[2:]]; z.close()" \
-  "$OUT_WIN\\CODEPULSE-windows-x64.zip" \
-  CODEPULSE.exe \
-  Microsoft.Web.WebView2.Core.dll \
-  Microsoft.Web.WebView2.WinForms.dll \
-  WebView2Loader.dll
-ls -l "$OUT/CODEPULSE-windows-x64.zip"
+ls -l "$OUT/CODEPULSE-Setup-$VERSION.exe"

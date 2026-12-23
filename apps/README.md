@@ -4,23 +4,26 @@ Small web-wrapper apps for Windows, Android, and Linux. They load the online COD
 
 | Platform | File | Size | Needs |
 | --- | --- | --- | --- |
-| Windows (x64) | `CODEPULSE-windows-x64.zip` | ~271 KB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
-| Android | `CODEPULSE-android.apk` | ~21 KB | Android 5.0 or newer |
-| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~21 KB | GTK 3 and WebKit2GTK 4.1 |
-| Linux (x64) | `CODEPULSE-linux-x64.tar.gz` | ~20 KB | GTK 3 and WebKit2GTK 4.1 |
+| Windows (x64) | `CODEPULSE-Setup-1.1.0.exe` | ~341 KB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
+| Android | `CODEPULSE-android.apk` | ~25 KB | Android 5.0 or newer |
+| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~23 KB | GTK 3 and WebKit2GTK 4.1 |
 
-The built files are in `frontend/public/downloads/` and are served by the website at `/downloads/...`.
+The built files are in `frontend/public/downloads/` and are served by the website at `/downloads/...`. The site shows only one file per platform.
 
 ## Windows
 
-1. Download `CODEPULSE-windows-x64.zip` from the website.
-2. Extract the ZIP and run `CODEPULSE.exe`.
+1. Download `CODEPULSE-Setup-1.1.0.exe` from the website.
+2. Run the installer. It installs CODEPULSE for the current user in `%LOCALAPPDATA%\Programs\CODEPULSE`, adds Desktop and Start Menu shortcuts, and adds an entry in Apps and features.
 
-The app uses the .NET Framework 4.8 that comes with Windows and the WebView2 runtime. To rebuild on Windows with Git Bash and Python:
+The app uses the .NET Framework 4.8 that comes with Windows and the WebView2 runtime. The installer needs no admin rights. To rebuild on Windows with Git Bash and Python:
 
 ```bash
 bash apps/windows/build.sh
 ```
+
+`Installer.cs` is the installer (it embeds the compressed app files, `uninstall.exe`, and the icon). `Uninstaller.cs` removes the shortcuts, the registry entry, and the install folder.
+
+For a silent install test: `CODEPULSE-Setup-1.1.0.exe --silent --dir=C:\path`.
 
 ## Android
 
@@ -44,18 +47,23 @@ Install the `.deb` (adds the `codepulse` command and menu entry):
 sudo apt install ./CODEPULSE-linux-x64.deb
 ```
 
-Or run the archive copy:
-
-```bash
-tar -xzf CODEPULSE-linux-x64.tar.gz
-./codepulse
-```
-
-Build packages on Ubuntu/Debian with `gcc`, `pkg-config`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, and `dpkg-deb`:
+Build the package on Ubuntu/Debian with `gcc`, `pkg-config`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, and `dpkg-deb`:
 
 ```bash
 bash apps/linux/build.sh
 ```
+
+## Update check
+
+The Windows and Linux apps check for updates once at startup. They read `/downloads/version.txt` from the site (`frontend/public/downloads/version.txt`). If that version is newer than the app version, a small bar shows the new version and links to the download section. If the check fails, the app starts normally.
+
+To release a new version:
+
+1. Raise the version in `apps/windows/Program.cs` (`AppVersion`), `apps/windows/Installer.cs` (`AppVersion`) and the build script `VERSION`, `apps/linux/codepulse.c` (`APP_VERSION`), `apps/linux/build.sh` (`Version:`), and `apps/android/AndroidManifest.xml` (`versionName`, `versionCode`).
+2. Raise `frontend/public/downloads/version.txt` to the new version.
+3. Rebuild the apps and update the file name, size, and version text in `frontend/src/components/DownloadSection.tsx` and `frontend/src/lib/i18n.tsx`.
+
+The Android app does not check for updates.
 
 ## Changing the site address
 
