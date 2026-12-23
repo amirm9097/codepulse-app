@@ -101,6 +101,23 @@ describe("MobileSidebar", () => {
     expect(drawer?.querySelector("a[href='/problems']")).not.toBeNull();
   });
 
+  it("places the download tab between platforms and settings", () => {
+    authState.user = baseUser("system");
+    const { container } = render(
+      <I18nProvider>
+        <MobileSidebar open onClose={() => undefined} />
+      </I18nProvider>,
+    );
+    const hrefs = Array.from(container.querySelectorAll("aside.mobile-nav nav a")).map((link) => link.getAttribute("href"));
+    const platforms = hrefs.indexOf("/integrations");
+    const download = hrefs.indexOf("/download");
+    const settings = hrefs.indexOf("/settings");
+    expect(platforms).toBeGreaterThanOrEqual(0);
+    expect(download).toBe(platforms + 1);
+    expect(settings).toBe(download + 1);
+    expect(container.querySelector("aside.mobile-nav a[href='/download']")).toHaveTextContent("Download");
+  });
+
   it("keeps a disabled section in the sidebar but makes it unclickable", () => {
     authState.user = baseUser("system");
     const { container } = render(

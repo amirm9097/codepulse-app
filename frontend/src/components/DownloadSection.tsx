@@ -7,7 +7,7 @@ const WINDOWS_INSTALLER = "/downloads/CODEPULSE-Setup-1.1.0.exe";
 const ANDROID_APK = "/downloads/CODEPULSE-android.apk";
 const LINUX_DEB = "/downloads/CODEPULSE-linux-x64.deb";
 
-export function DownloadSection({ compact = false }: { compact?: boolean }) {
+export function DownloadSection({ compact = false, showHeader = true }: { compact?: boolean; showHeader?: boolean }) {
   const { t } = useI18n();
 
   const header = compact ? (
@@ -28,7 +28,7 @@ export function DownloadSection({ compact = false }: { compact?: boolean }) {
 
   const content = (
     <>
-      {header}
+      {showHeader && header}
 
       <div className="mt-6 grid gap-4 md:grid-cols-3">
         <article className="card flex h-full flex-col p-5">
