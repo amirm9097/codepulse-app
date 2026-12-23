@@ -52,17 +52,19 @@ namespace CodePulseSetup
         static int Main(string[] args)
         {
             bool silent = false;
+            bool createDesktopShortcut = true;
             string dir = DefaultDir();
             foreach (string arg in args)
             {
                 if (arg == "--silent" || arg == "/S") silent = true;
+                else if (arg == "--no-desktop-shortcut") createDesktopShortcut = false;
                 else if (arg.StartsWith("--dir=", StringComparison.OrdinalIgnoreCase)) dir = arg.Substring(6).Trim('"');
             }
             if (silent)
             {
                 try
                 {
-                    Install(dir, delegate(string message) { });
+                    Install(dir, createDesktopShortcut, 0, delegate(string message, int percent) { });
                     return 0;
                 }
                 catch
@@ -76,13 +78,16 @@ namespace CodePulseSetup
             return 0;
         }
 
-        public static void Install(string dir, Action<string> progress)
+        public static void Install(string dir, bool createDesktopShortcut, int stepDelayMs, Action<string, int> progress)
         {
-            progress("Copying files...");
+            Step(progress, "Preparing install folder...", 4, stepDelayMs);
             Directory.CreateDirectory(dir);
             Assembly assembly = Assembly.GetExecutingAssembly();
+            int index = 0;
             foreach (string file in PayloadFiles)
             {
+                index++;
+                Step(progress, "Copying " + file + "...", 4 + (index * 60 / PayloadFiles.Length), stepDelayMs);
                 string resourceName = file + ".gz";
                 using (Stream resource = assembly.GetManifestResourceStream(resourceName))
                 {
@@ -94,14 +99,15 @@ namespace CodePulseSetup
                         gzip.CopyTo(output);
                     }
                 }
+                if (stepDelayMs > 0) Thread.Sleep(stepDelayMs);
             }
 
-            progress("Creating shortcuts...");
+            Step(progress, "Creating shortcuts...", 74, stepDelayMs);
             string exePath = Path.Combine(dir, ExeName);
-            CreateShortcut(DesktopShortcut(), exePath, dir);
+            if (createDesktopShortcut) CreateShortcut(DesktopShortcut(), exePath, dir);
             CreateShortcut(StartMenuShortcut(), exePath, dir);
 
-            progress("Registering application...");
+            Step(progress, "Registering application...", 88, stepDelayMs);
             long bytes = 0;
             foreach (string file in PayloadFiles)
             {
@@ -120,7 +126,13 @@ namespace CodePulseSetup
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 key.SetValue("EstimatedSize", (int)Math.Max(1, bytes / 1024), RegistryValueKind.DWord);
             }
-            progress("Installed.");
+            Step(progress, "Finishing...", 100, stepDelayMs);
+        }
+
+        private static void Step(Action<string, int> progress, string message, int percent, int delayMs)
+        {
+            progress(message, percent);
+            if (delayMs > 0) Thread.Sleep(delayMs);
         }
 
         private static void CreateShortcut(string shortcutPath, string targetPath, string workingDir)
@@ -142,11 +154,13 @@ namespace CodePulseSetup
 
     public class SetupForm : Form
     {
-        private readonly string installDir;
         private readonly Label titleLabel = new Label();
         private readonly Label infoLabel = new Label();
         private readonly TextBox dirBox = new TextBox();
+        private readonly Button browseButton = new Button();
+        private readonly CheckBox desktopBox = new CheckBox();
         private readonly Label statusLabel = new Label();
+        private readonly ProgressBar progressBar = new ProgressBar();
         private readonly Button actionButton = new Button();
         private readonly Button closeButton = new Button();
         private readonly CheckBox launchBox = new CheckBox();
@@ -154,9 +168,8 @@ namespace CodePulseSetup
 
         public SetupForm(string dir)
         {
-            installDir = dir;
             Text = "CODEPULSE Setup";
-            ClientSize = new Size(460, 220);
+            ClientSize = new Size(480, 300);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -172,43 +185,74 @@ namespace CodePulseSetup
 
             titleLabel.Text = "Install CODEPULSE " + Program.AppVersion;
             titleLabel.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
-            titleLabel.SetBounds(20, 18, 420, 26);
+            titleLabel.SetBounds(20, 18, 440, 26);
 
             infoLabel.Text = "The app is installed for your user account. Admin rights are not needed.";
-            infoLabel.SetBounds(20, 50, 420, 20);
+            infoLabel.SetBounds(20, 50, 440, 20);
 
             Label dirLabel = new Label();
             dirLabel.Text = "Install folder";
-            dirLabel.SetBounds(20, 84, 420, 18);
+            dirLabel.SetBounds(20, 84, 440, 18);
 
-            dirBox.Text = installDir;
-            dirBox.ReadOnly = true;
-            dirBox.SetBounds(20, 104, 420, 23);
+            dirBox.Text = dir;
+            dirBox.SetBounds(20, 104, 344, 23);
+
+            browseButton.Text = "Browse...";
+            browseButton.SetBounds(372, 102, 88, 26);
+            browseButton.Click += OnBrowse;
+
+            desktopBox.Text = "Create a desktop shortcut";
+            desktopBox.Checked = true;
+            desktopBox.SetBounds(20, 138, 300, 22);
 
             statusLabel.Text = "Ready to install.";
-            statusLabel.SetBounds(20, 138, 300, 20);
+            statusLabel.SetBounds(20, 168, 440, 20);
+
+            progressBar.Minimum = 0;
+            progressBar.Maximum = 100;
+            progressBar.Value = 0;
+            progressBar.SetBounds(20, 192, 440, 18);
 
             actionButton.Text = "Install";
-            actionButton.SetBounds(276, 168, 80, 28);
+            actionButton.SetBounds(292, 248, 84, 28);
             actionButton.Click += OnAction;
 
             closeButton.Text = "Cancel";
-            closeButton.SetBounds(360, 168, 80, 28);
+            closeButton.SetBounds(384, 248, 76, 28);
             closeButton.Click += OnClose;
 
             launchBox.Text = "Launch CODEPULSE";
             launchBox.Checked = true;
             launchBox.Visible = false;
-            launchBox.SetBounds(20, 172, 200, 22);
+            launchBox.SetBounds(20, 252, 220, 22);
 
             Controls.Add(titleLabel);
             Controls.Add(infoLabel);
             Controls.Add(dirLabel);
             Controls.Add(dirBox);
+            Controls.Add(browseButton);
+            Controls.Add(desktopBox);
             Controls.Add(statusLabel);
+            Controls.Add(progressBar);
             Controls.Add(launchBox);
             Controls.Add(actionButton);
             Controls.Add(closeButton);
+        }
+
+        private void OnBrowse(object sender, EventArgs e)
+        {
+            using (FolderBrowserDialog dialog = new FolderBrowserDialog())
+            {
+                dialog.Description = "Choose the folder where CODEPULSE will be installed.";
+                dialog.ShowNewFolderButton = true;
+                string current = dirBox.Text.Trim();
+                if (current.Length > 0 && Directory.Exists(current)) dialog.SelectedPath = current;
+                else dialog.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    dirBox.Text = Path.Combine(dialog.SelectedPath, Program.AppName);
+                }
+            }
         }
 
         private void OnAction(object sender, EventArgs e)
@@ -219,7 +263,7 @@ namespace CodePulseSetup
                 {
                     try
                     {
-                        Process.Start(new ProcessStartInfo(Path.Combine(installDir, Program.ExeName)) { WorkingDirectory = installDir, UseShellExecute = true });
+                        Process.Start(new ProcessStartInfo(Path.Combine(dirBox.Text.Trim(), Program.ExeName)) { WorkingDirectory = dirBox.Text.Trim(), UseShellExecute = true });
                     }
                     catch
                     {
@@ -228,20 +272,42 @@ namespace CodePulseSetup
                 Close();
                 return;
             }
+            string targetDir = dirBox.Text.Trim();
+            if (targetDir.Length == 0)
+            {
+                MessageBox.Show(this, "Choose an install folder.", "CODEPULSE Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            bool createDesktopShortcut = desktopBox.Checked;
             actionButton.Enabled = false;
             closeButton.Enabled = false;
+            dirBox.ReadOnly = true;
+            browseButton.Enabled = false;
+            desktopBox.Enabled = false;
+            progressBar.Value = 0;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    Program.Install(installDir, delegate(string message)
+                    Program.Install(targetDir, createDesktopShortcut, 700, delegate(string message, int percent)
                     {
-                        try { BeginInvoke((Action)delegate { statusLabel.Text = message; }); }
-                        catch { }
+                        try
+                        {
+                            BeginInvoke((Action)delegate
+                            {
+                                statusLabel.Text = message;
+                                int value = Math.Max(0, Math.Min(100, percent));
+                                progressBar.Value = value;
+                            });
+                        }
+                        catch
+                        {
+                        }
                     });
                     BeginInvoke((Action)delegate
                     {
                         installed = true;
+                        progressBar.Value = 100;
                         statusLabel.Text = "CODEPULSE " + Program.AppVersion + " is installed.";
                         actionButton.Text = "Finish";
                         actionButton.Enabled = true;
@@ -257,6 +323,9 @@ namespace CodePulseSetup
                         actionButton.Text = "Install";
                         actionButton.Enabled = true;
                         closeButton.Enabled = true;
+                        dirBox.ReadOnly = false;
+                        browseButton.Enabled = true;
+                        desktopBox.Enabled = true;
                         MessageBox.Show(this, "CODEPULSE could not be installed.\n\n" + ex.Message, "CODEPULSE Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     });
                 }

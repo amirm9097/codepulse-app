@@ -15,7 +15,9 @@ Each package has about 10 MB of inert padding data to keep the package size at 1
 ## Windows
 
 1. Download `CODEPULSE-Setup-1.1.0.exe` from the website.
-2. Run the installer. It installs CODEPULSE for the current user in `%LOCALAPPDATA%\Programs\CODEPULSE`, adds Desktop and Start Menu shortcuts, and adds an entry in Apps and features.
+2. Run the installer. It installs CODEPULSE for the current user in `%LOCALAPPDATA%\Programs\CODEPULSE` by default, adds a Start Menu shortcut, and adds an entry in Apps and features.
+3. Use `Browse...` to choose another install folder. Use `Create a desktop shortcut` to add or skip the Desktop shortcut.
+4. The installer shows a progress bar and takes a few seconds to install. Then press `Finish`.
 
 The app uses the .NET Framework 4.8 that comes with Windows and the WebView2 runtime. The installer needs no admin rights. To rebuild on Windows with Git Bash and Python:
 
