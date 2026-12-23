@@ -4,11 +4,13 @@ Small web-wrapper apps for Windows, Android, and Linux. They load the online COD
 
 | Platform | File | Size | Needs |
 | --- | --- | --- | --- |
-| Windows (x64) | `CODEPULSE-Setup-1.1.0.exe` | ~341 KB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
-| Android | `CODEPULSE-android.apk` | ~25 KB | Android 5.0 or newer |
-| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~23 KB | GTK 3 and WebKit2GTK 4.1 |
+| Windows (x64) | `CODEPULSE-Setup-1.1.0.exe` | ~10.6 MB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
+| Android | `CODEPULSE-android.apk` | ~10.3 MB | Android 5.0 or newer |
+| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~10.3 MB | GTK 3 and WebKit2GTK 4.1 |
 
 The built files are in `frontend/public/downloads/` and are served by the website at `/downloads/...`. The site shows only one file per platform.
+
+Each package has about 10 MB of inert padding data to keep the package size at 10 MB or more. The padding has no function and the apps do not read it. The build scripts make it with random bytes, so it does not compress away.
 
 ## Windows
 

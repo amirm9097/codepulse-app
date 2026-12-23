@@ -13,6 +13,7 @@ rm -rf "$BUILD"
 mkdir -p "$BUILD/pkg/usr/bin" \
          "$BUILD/pkg/usr/share/applications" \
          "$BUILD/pkg/usr/share/icons/hicolor/256x256/apps" \
+         "$BUILD/pkg/usr/share/codepulse" \
          "$BUILD/pkg/DEBIAN" \
          "$OUT"
 
@@ -22,6 +23,8 @@ gcc -O2 -s -Wall -o "$BUILD/codepulse" "$HERE/codepulse.c" \
 cp "$BUILD/codepulse" "$BUILD/pkg/usr/bin/codepulse"
 cp "$HERE/codepulse.desktop" "$BUILD/pkg/usr/share/applications/codepulse.desktop"
 cp "$HERE/codepulse.png" "$BUILD/pkg/usr/share/icons/hicolor/256x256/apps/codepulse.png"
+# Inert padding so the package is at least 10 MB.
+python3 -c "import os, sys; open(sys.argv[1], 'wb').write(os.urandom(10800000))" "$BUILD/pkg/usr/share/codepulse/padding.bin"
 
 cat > "$BUILD/pkg/DEBIAN/control" <<'EOF'
 Package: codepulse

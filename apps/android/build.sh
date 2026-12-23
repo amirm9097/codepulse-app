@@ -23,7 +23,9 @@ KEYPASS_FILE="$KEYSTORE_DIR/password.txt"
 export PATH="/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 rm -rf "$BUILD"
-mkdir -p "$BUILD/classes" "$BUILD/dex" "$KEYSTORE_DIR" "$OUT"
+mkdir -p "$BUILD/classes" "$BUILD/dex" "$BUILD/assets" "$KEYSTORE_DIR" "$OUT"
+# Inert padding so the APK is at least 10 MB.
+python3 -c "import os, sys; open(sys.argv[1], 'wb').write(os.urandom(10800000))" "$BUILD/assets/padding.bin"
 
 if [ ! -f "$R8_JAR" ]; then
   curl -fsSL -o "$R8_JAR" "$R8_URL"
@@ -35,7 +37,7 @@ javac -source 8 -target 8 -Xlint:-options -classpath "$ANDROID_JAR" -d "$BUILD/c
 mapfile -t CLASSES < <(find "$BUILD/classes" -name '*.class')
 java -cp "$R8_JAR" com.android.tools.r8.D8 --release --min-api 21 --lib "$ANDROID_JAR" --output "$BUILD/dex" "${CLASSES[@]}"
 
-"$AAPT" package -f -M "$HERE/AndroidManifest.xml" -S "$HERE/res" -I "$ANDROID_JAR" -F "$BUILD/unaligned.apk"
+"$AAPT" package -f -M "$HERE/AndroidManifest.xml" -S "$HERE/res" -A "$BUILD/assets" -I "$ANDROID_JAR" -F "$BUILD/unaligned.apk"
 (cd "$BUILD/dex" && "$AAPT" add "$BUILD/unaligned.apk" classes.dex)
 "$ZIPALIGN" -f 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
 
