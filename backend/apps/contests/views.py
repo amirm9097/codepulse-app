@@ -9,7 +9,9 @@ from rest_framework.response import Response
 
 from apps.integrations.codeforces import CodeforcesError
 
-from .models import Contest, ContestProblem, RatingHistory, UpcomingContest
+from .models import (
+    Contest, ContestProblem, PlatformContestRegistration, RatingHistory, UpcomingContest,
+)
 from .serializers import ContestProblemSerializer, ContestSerializer, RatingHistorySerializer
 from .upcoming import sync_upcoming_contests
 
@@ -153,6 +155,11 @@ class ContestViewSet(viewsets.ModelViewSet):
         except CodeforcesError:
             pass
         rows = UpcomingContest.objects.filter(start_at__gte=timezone.now())[:12]
+        registered_ids = set(
+            PlatformContestRegistration.objects.filter(
+                user=request.user, platform="codeforces"
+            ).values_list("external_id", flat=True)
+        )
         return Response([
             {
                 "id": row.pk,
@@ -163,9 +170,32 @@ class ContestViewSet(viewsets.ModelViewSet):
                 "start_at": row.start_at,
                 "duration_minutes": row.duration_minutes,
                 "kind": row.kind,
+                "registered": row.external_id in registered_ids,
             }
             for row in rows
         ])
+
+    @action(detail=False, methods=["post"], url_path="platform-register")
+    def platform_register(self, request):
+        """Remember that the user registered for a shared upcoming contest."""
+        external_id = str(request.data.get("external_id") or "").strip()
+        row = UpcomingContest.objects.filter(external_id=external_id).first()
+        if not row:
+            return Response({"detail": "Contest not found."}, status=status.HTTP_404_NOT_FOUND)
+        registration, created = PlatformContestRegistration.objects.get_or_create(
+            user=request.user,
+            platform="codeforces",
+            external_id=external_id,
+            defaults={
+                "contest_name": row.name,
+                "url": row.url,
+                "start_at": row.start_at,
+            },
+        )
+        return Response(
+            {"registered": True, "external_id": external_id, "created": created},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
     @action(detail=False, methods=["post"], url_path="sync-history")
     def sync_history(self, request):

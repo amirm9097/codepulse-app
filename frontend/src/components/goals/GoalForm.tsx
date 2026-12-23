@@ -15,6 +15,7 @@ function initial(goal?: Goal | null) {
     title: goal?.title ?? "",
     description: goal?.description ?? "",
     category: goal?.category ?? "practice",
+    topic: goal?.topic ?? "",
     target_value: goal ? String(goal.target_value) : "30",
     current_value: goal ? String(goal.current_value) : "0",
     track_solved_total: goal?.track_solved_total ?? false,
@@ -54,6 +55,7 @@ export function GoalForm({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!form.title.trim()) { setErrors({ title: [t("errors.required")] }); return; }
+    if (form.category === "topic" && !form.topic.trim()) { setErrors({ topic: [t("errors.required")] }); return; }
     if (Number(form.target_value) < 1) { setErrors({ target_value: [t("errors.required")] }); return; }
     if (!form.track_solved_total && Number(form.current_value) > Number(form.target_value)) {
       setErrors({ current_value: [t("common.target")] });
@@ -65,6 +67,7 @@ export function GoalForm({
       title: form.title.trim(),
       description: form.description,
       category: form.category,
+      topic: form.topic.trim(),
       target_value: Number(form.target_value),
       track_solved_total: form.track_solved_total,
       ...(form.track_solved_total ? {} : { current_value: Number(form.current_value) }),
@@ -118,6 +121,18 @@ export function GoalForm({
             {CATEGORIES.map((category) => <option key={category} value={category}>{t(`goals.category.${category}`)}</option>)}
           </select>
         </Field>
+        {form.category === "topic" && (
+          <Field label={t("goals.topic")} error={errors.topic?.[0]} className="sm:col-span-2" htmlFor="goal-topic">
+            <input
+              id="goal-topic"
+              className="input"
+              value={form.topic}
+              onChange={(event) => update("topic", event.target.value)}
+              placeholder={t("goals.topicPlaceholder")}
+              maxLength={80}
+            />
+          </Field>
+        )}
         <Field label={t("common.deadline")} htmlFor="goal-deadline">
           <input id="goal-deadline" className="input" type="date" value={form.deadline} onChange={(event) => update("deadline", event.target.value)} />
         </Field>

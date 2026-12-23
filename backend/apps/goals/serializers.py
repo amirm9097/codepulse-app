@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from .models import Goal, GoalProgress
-from .services import solved_total_for
+from .services import auto_value
 
 
 class GoalProgressSerializer(serializers.ModelSerializer):
@@ -19,7 +19,7 @@ class GoalSerializer(serializers.ModelSerializer):
     class Meta:
         model = Goal
         fields = (
-            "id", "title", "description", "category", "target_value", "current_value",
+            "id", "title", "description", "category", "topic", "target_value", "current_value",
             "track_solved_total", "deadline", "reminder", "status", "completed_at",
             "progress_percent", "days_left", "logs", "created_at", "updated_at",
         )
@@ -31,17 +31,15 @@ class GoalSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if instance.track_solved_total:
-            total = self.context.get("solved_total")
-            if total is None:
-                total = solved_total_for(instance.user)
-            # Show the real solved total, even when it passes the target.
-            data["current_value"] = total
+            value = auto_value(instance)
+            # Show the real value, even when it passes the target.
+            data["current_value"] = value
             data["progress_percent"] = (
-                min(100, round(total / instance.target_value * 100)) if instance.target_value else 0
+                min(100, round(value / instance.target_value * 100)) if instance.target_value else 0
             )
             if instance.status != Goal.Status.ARCHIVED:
                 data["status"] = (
-                    Goal.Status.COMPLETED if total >= instance.target_value else Goal.Status.ACTIVE
+                    Goal.Status.COMPLETED if value >= instance.target_value else Goal.Status.ACTIVE
                 )
         return data
 
@@ -61,4 +59,10 @@ class GoalSerializer(serializers.ModelSerializer):
         requested_status = attrs.get("status")
         if requested_status == Goal.Status.COMPLETED and current < target:
             raise serializers.ValidationError({"status": "A goal can only be completed after reaching its target."})
+        category = attrs.get("category", getattr(self.instance, "category", None))
+        if category == Goal.Category.TOPIC:
+            topic = (attrs.get("topic", getattr(self.instance, "topic", "")) or "").strip()
+            if not topic:
+                raise serializers.ValidationError({"topic": "Enter a topic for this goal."})
+            attrs["topic"] = topic
         return attrs

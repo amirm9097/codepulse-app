@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, Medal, Swords } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Countdown } from "@/components/ui/Countdown";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -90,6 +91,20 @@ export default function TournamentDetailPage() {
                 ? t("tournaments.format.rankedMeta", { rounds: tournament.qualification_rounds })
                 : `${tournament.qualification_rounds}× ${t("tournaments.stage.qualification")} · ${tournament.qualifiers} ${t("tournaments.stage.knockout")}`}
           </p>
+          {tournament.status === "registration" && (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <Countdown
+                target={tournament.registration_deadline}
+                label={t("tournaments.registrationCloses")}
+                expiredLabel={t("tournaments.registrationClosed")}
+              />
+              <Countdown
+                target={tournament.starts_at}
+                label={t("common.startsIn")}
+                expiredLabel={t("common.timeUp")}
+              />
+            </div>
+          )}
         </div>
         {tournament.status === "registration" && (
           data.my_registration?.status === "registered" ? (
@@ -119,15 +134,16 @@ export default function TournamentDetailPage() {
       )}
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_1.6fr]">
-        <section className="card overflow-x-auto p-5">
+        <section className="card p-5">
           <h2 className="section-title">{t("tournaments.standings")}</h2>
-          <table className="table mt-3">
+          <div className="table-wrap mt-3">
+          <table className="cp-table">
             <thead>
               <tr>
                 <th>{t("leaderboard.rank")}</th>
                 <th>{t("leaderboard.player")}</th>
                 {tournament.format !== "elimination" && <th>{t("tournaments.points")}</th>}
-                <th>W/L/D</th>
+                <th>{t("tournaments.wld")}</th>
                 {tournament.format !== "elimination" && <th>{t("tournaments.buchholz")}</th>}
                 {tournament.format === "ranked" && <th>{t("tournaments.ratingChange")}</th>}
               </tr>
@@ -160,13 +176,14 @@ export default function TournamentDetailPage() {
                     >
                       {tournament.status !== "finished"
                         ? "—"
-                        : `${row.rating_delta > 0 ? "+" : ""}${row.rating_delta}`}
+                        : `${row.rating_delta > 0 ? "+" : ""}${formatNumber(row.rating_delta, language)}`}
                     </td>
                   )}
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
           {data.standings.length === 0 && <p className="muted mt-3 text-xs">{t("tournaments.noStandings")}</p>}
         </section>
 
@@ -183,15 +200,22 @@ export default function TournamentDetailPage() {
                     <li key={match.id} className="surface-inset flex flex-wrap items-center gap-2 p-2.5 text-[11px]">
                       <span className="muted w-14 shrink-0 text-[9px]">R{match.round}.{match.position}</span>
                       <span className="min-w-0 flex-1 truncate">
-                        {match.player1_name || "—"} <span className="muted">vs</span> {match.player2_name || "—"}
+                        {match.player1_name || "—"} <span className="muted">{t("tournaments.vs")}</span> {match.player2_name || "—"}
                       </span>
                       {match.problem_title && (
                         <a href={match.problem_url} target="_blank" rel="noreferrer noopener" className="link-green flex items-center gap-1 text-[10px]">
                           {match.problem_title} <ExternalLink size={9} />
                         </a>
                       )}
+                      {match.status === "running" && (
+                        <Countdown
+                          target={match.ends_at}
+                          label={t("common.timeLeft")}
+                          expiredLabel={t("common.timeUp")}
+                        />
+                      )}
                       <Badge tone={match.status === "running" ? "green" : match.status === "finished" ? "gray" : "amber"}>
-                        {match.status === "bye" ? "BYE" : match.status}
+                        {t(`tournaments.matchStatus.${match.status}`)}
                       </Badge>
                       {match.status === "running" &&
                         (user?.id === match.player1 || user?.id === match.player2) && (
@@ -221,7 +245,7 @@ export default function TournamentDetailPage() {
             {data.trophies.map((trophy) => (
               <li key={trophy.id} className="surface-inset px-3 py-2 text-[11px]">
                 <span className="font-semibold">{t(`trophies.${trophy.kind}`)}</span>
-                <span className="muted"> · {trophy.points} {t("leaderboard.points")}</span>
+                <span className="muted"> · {formatNumber(trophy.points, language)} {t("leaderboard.points")}</span>
               </li>
             ))}
           </ul>

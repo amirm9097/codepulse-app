@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CODEPULSE
+Comment=Competitive programming progress workspace
+Exec=codepulse %U
+Icon=codepulse
+Terminal=false
+Categories=Education;Development;
+StartupNotify=true

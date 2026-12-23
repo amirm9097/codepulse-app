@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Countdown } from "@/components/ui/Countdown";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { useApiResource } from "@/lib/useApi";
@@ -71,6 +72,22 @@ export default function TeamCompetitionPage() {
           <p className="muted mt-2 text-[10px]">
             {formatDateTime(competition.starts_at, language)} — {formatDateTime(competition.ends_at, language)} · {competition.registered_teams}/{competition.max_teams} {t("leaderboard.teams")}
           </p>
+          {competition.status === "registration" && (
+            <Countdown
+              target={competition.starts_at}
+              label={t("common.startsIn")}
+              expiredLabel={t("common.timeUp")}
+              className="mt-2"
+            />
+          )}
+          {competition.status === "running" && (
+            <Countdown
+              target={competition.ends_at}
+              label={t("common.endsIn")}
+              expiredLabel={t("common.timeUp")}
+              className="mt-2"
+            />
+          )}
         </div>
         {competition.status === "running" && (
           <button className="btn btn-primary" disabled={busy} onClick={() => void verify()}>
@@ -94,9 +111,10 @@ export default function TeamCompetitionPage() {
         </ul>
       </section>
 
-      <section className="card mt-5 overflow-x-auto p-5">
+      <section className="card mt-5 p-5">
         <h2 className="section-title">{t("teams.scoreboard")}</h2>
-        <table className="table mt-3">
+        <div className="table-wrap mt-3">
+        <table className="cp-table">
           <thead>
             <tr>
               <th>{t("leaderboard.rank")}</th>
@@ -112,12 +130,13 @@ export default function TeamCompetitionPage() {
                 <td className="font-mono text-[11px]">{row.rank}</td>
                 <td className="text-xs font-medium">{row.team_name}</td>
                 <td className="text-xs font-semibold">{formatNumber(row.score, language)}</td>
-                <td className="text-xs">{row.solved}</td>
-                <td className="muted text-[10px]">{Math.round(row.penalty_seconds / 60)}m</td>
+                <td className="text-xs">{formatNumber(row.solved, language)}</td>
+                <td className="muted text-[10px]">{t("tournaments.penaltyMinutes", { minutes: formatNumber(Math.round(row.penalty_seconds / 60), language) })}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
         {data.scoreboard.length === 0 && <p className="muted mt-3 text-xs">{t("teams.noScores")}</p>}
       </section>
     </div>

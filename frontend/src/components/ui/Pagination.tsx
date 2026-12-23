@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { formatNumber } from "@/lib/format";
 
 export function Pagination({
   page,
@@ -21,7 +22,7 @@ export function Pagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-3 text-xs">
       <p className="muted">
-        {t("common.page")} {page} {t("common.of")} {pages} · {count.toLocaleString(isRtl ? "fa-IR" : "en-US")} {t("common.results")}
+        {t("common.page")} {formatNumber(page, language)} {t("common.of")} {formatNumber(pages, language)} · {formatNumber(count, language)} {t("common.results")}
       </p>
       <div className="flex items-center gap-1.5">
         <button

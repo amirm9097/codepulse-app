@@ -97,8 +97,8 @@ export default function RecapsPage() {
           </div>
           <input
             className="input w-auto"
-            type={kind === "weekly" ? "week" : "month"}
-            value={period}
+            type={kind === "weekly" ? "date" : "month"}
+            value={period || (data ? (kind === "weekly" ? data.start : data.start.slice(0, 7)) : "")}
             onChange={(event) => setPeriod(event.target.value)}
             aria-label={t("recaps.period")}
           />
@@ -106,7 +106,10 @@ export default function RecapsPage() {
       </div>
 
       <p className="muted mt-4 text-[11px]">
-        {data.label} · {formatDate(data.start, language)} — {formatDate(data.end, language)} · {data.timezone}
+        {kind === "weekly"
+          ? t("recaps.weekOf", { date: formatDate(data.start, language) })
+          : formatDate(data.start, language, { month: "long", year: "numeric" })}
+        {" · "}{data.timezone}
       </p>
 
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">

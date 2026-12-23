@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Loader2, LogOut, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { Copy, ImagePlus, Loader2, LogOut, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -28,6 +28,7 @@ export default function GroupsPage() {
   const [code, setCode] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Group | null>(null);
 
   const list = useMemo(() => groups.data?.results ?? [], [groups.data]);
@@ -105,6 +106,38 @@ export default function GroupsPage() {
     }
   }
 
+  async function uploadAvatar(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !selected) return;
+    setAvatarBusy(true);
+    try {
+      const body = new FormData();
+      body.append("avatar", file);
+      await api<Group>(`/groups/${selected.id}/avatar/`, { method: "POST", body });
+      toast(t("groups.avatarUpdated"));
+      await groups.reload(true);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t("groups.avatarFailed"), "error");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    if (!selected) return;
+    setAvatarBusy(true);
+    try {
+      await api(`/groups/${selected.id}/avatar/`, { method: "DELETE" });
+      toast(t("groups.avatarRemoved"));
+      await groups.reload(true);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t("groups.avatarFailed"), "error");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
   async function deleteGroup() {
     if (!removeTarget) return;
     setBusy(true);
@@ -154,11 +187,23 @@ export default function GroupsPage() {
                 className="card w-full p-3 text-start transition-colors"
                 style={{ borderColor: selected?.id === group.id ? "var(--accent)" : "var(--line)" }}
               >
-                <p className="truncate text-xs font-semibold">{group.name}</p>
-                <p className="muted mt-1 text-[10.5px]">
-                  {members(group.member_count)}
-                  {group.is_owner ? ` · ${t("groups.owner")}` : ""}
-                </p>
+                <span className="flex items-center gap-2.5">
+                  {group.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={group.avatar_url} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
+                  ) : (
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: "var(--elev)", color: "var(--text2)" }}>
+                      <Users size={14} />
+                    </span>
+                  )}
+                  <span className="min-w-0 text-start">
+                    <p className="truncate text-xs font-semibold">{group.name}</p>
+                    <p className="muted mt-1 text-[10.5px]">
+                      {members(group.member_count)}
+                      {group.is_owner ? ` · ${t("groups.owner")}` : ""}
+                    </p>
+                  </span>
+                </span>
               </button>
             ))}
           </div>
@@ -166,13 +211,41 @@ export default function GroupsPage() {
           {selected && (
             <section className="card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="section-title">{selected.name}</h2>
-                  <p className="muted mt-0.5 text-[11px]">
-                    {members(selected.member_count)}
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  {selected.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={selected.avatar_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                  ) : (
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl" style={{ background: "var(--elev)", color: "var(--text2)" }}>
+                      <Users size={18} />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <h2 className="section-title truncate">{selected.name}</h2>
+                    <p className="muted mt-0.5 text-[11px]">
+                      {members(selected.member_count)}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  {selected.is_owner && (
+                    <label className="btn btn-outline btn-sm cursor-pointer">
+                      {avatarBusy ? <Loader2 size={12} className="spin" /> : <ImagePlus size={12} />}
+                      {t("groups.uploadAvatar")}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        disabled={avatarBusy}
+                        onChange={(event) => void uploadAvatar(event)}
+                      />
+                    </label>
+                  )}
+                  {selected.is_owner && selected.avatar_url && (
+                    <button className="btn btn-ghost btn-sm" disabled={avatarBusy} onClick={() => void removeAvatar()}>
+                      <Trash2 size={12} /> {t("groups.removeAvatar")}
+                    </button>
+                  )}
                   <button className="btn btn-outline btn-sm" onClick={() => void copyCode(selected)}>
                     <Copy size={12} /> {t("groups.copyCode")}
                   </button>

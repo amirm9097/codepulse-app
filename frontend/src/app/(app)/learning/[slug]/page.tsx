@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
+import { formatNumber } from "@/lib/format";
 import type { LearningPathDetail, LearningTopic } from "@/lib/types";
 
 const STATE_TONE = {
@@ -22,7 +23,7 @@ const STATE_TONE = {
 
 export default function LearningPathPage() {
   const params = useParams<{ slug: string }>();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { toast } = useToast();
   const { data, error, loading, reload } = useApiResource<LearningPathDetail>(
     params?.slug ? `/learning/paths/${params.slug}/` : null,
@@ -69,9 +70,9 @@ export default function LearningPathPage() {
           <p className="text2 mt-1.5 max-w-3xl text-sm">{data.description}</p>
         </div>
         <div className="min-w-[180px]">
-          <p className="muted text-[10px]">{t("learning.progress", { done: data.completed, total: data.total })}</p>
+          <p className="muted text-[10px]">{t("learning.progress", { done: formatNumber(data.completed, language), total: formatNumber(data.total, language) })}</p>
           <div className="progress mt-2"><span style={{ width: `${data.percent}%` }} /></div>
-          <p className="mt-1 text-end text-xs font-semibold">{data.percent}%</p>
+          <p className="mt-1 text-end text-xs font-semibold">{formatNumber(data.percent, language)}%</p>
         </div>
       </div>
 
@@ -91,7 +92,7 @@ export default function LearningPathPage() {
                 {index + 1}
               </span>
               <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{topic.title}</span>
-              <span className="muted hidden text-[10px] sm:block">{topic.practice_solved > 0 ? t("learning.solved", { count: topic.practice_solved }) : ""}</span>
+              <span className="muted hidden text-[10px] sm:block">{topic.practice_solved > 0 ? t("learning.solved", { count: formatNumber(topic.practice_solved, language) }) : ""}</span>
               <Badge tone={STATE_TONE[topic.state]}>{t(`learning.state.${topic.state}`)}</Badge>
               {!topic.ready && <Lock size={12} className="muted" />}
             </summary>

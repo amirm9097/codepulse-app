@@ -35,12 +35,15 @@ class RecapTests(TestCase):
         self.assertIn("change", response.data)
         self.assertEqual(response.data["previous"]["solved"], 0)
 
-    def test_period_boundaries_are_iso_weeks(self):
+    def test_period_boundaries_are_saturday_to_friday_weeks(self):
         response = self.client.get("/api/recaps/?kind=weekly&period=2020-W01")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["start"], "2019-12-30")
-        self.assertEqual(response.data["end"], "2020-01-05")
+        self.assertEqual(response.data["start"], "2020-01-04")
+        self.assertEqual(response.data["end"], "2020-01-10")
         self.assertEqual(response.data["solved"], 0)
+        by_date = self.client.get("/api/recaps/?kind=weekly&period=2020-01-01")
+        self.assertEqual(by_date.data["start"], "2019-12-28")
+        self.assertEqual(by_date.data["end"], "2020-01-03")
 
     def test_monthly_recap_and_invalid_period(self):
         month = timezone.localdate().strftime("%Y-%m")

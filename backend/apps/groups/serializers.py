@@ -6,11 +6,18 @@ from .models import Group
 class GroupSerializer(serializers.ModelSerializer):
     member_count = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Group
-        fields = ("id", "name", "code", "member_count", "is_owner", "created_at")
-        read_only_fields = ("id", "code", "created_at")
+        fields = ("id", "name", "avatar_url", "code", "member_count", "is_owner", "created_at")
+        read_only_fields = ("id", "code", "created_at", "avatar_url")
+
+    def get_avatar_url(self, obj):
+        if not obj.avatar:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.avatar.url) if request else obj.avatar.url
 
     def get_member_count(self, obj):
         count = getattr(obj, "member_total", None)

@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Clock, ExternalLink, Loader2, Swords, Trophy, Zap } from "lucide-react";
+import { ExternalLink, Loader2, Swords, Trophy, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Countdown } from "@/components/ui/Countdown";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
@@ -166,10 +167,24 @@ export default function BattlesPage() {
                       <a href={battle.problem_url} target="_blank" rel="noreferrer noopener" className="link-green mt-1 flex items-center gap-1 text-xs">
                         {battle.problem_title} {battle.problem_rating ? `· ${battle.problem_rating}` : ""} <ExternalLink size={10} />
                       </a>
-                      {battle.ends_at && (
-                        <p className="muted mt-1.5 flex items-center gap-1 text-[10px]"><Clock size={10} /> {t("battles.ends")}: {formatDateTime(battle.ends_at, language)}</p>
+                      {battle.status === "running" && (
+                        <Countdown
+                          target={battle.ends_at}
+                          label={t("common.timeLeft")}
+                          expiredLabel={t("common.timeUp")}
+                          className="mt-1.5"
+                        />
                       )}
                     </div>
+                  )}
+
+                  {battle.status === "pending" && (
+                    <Countdown
+                      target={battle.expires_at}
+                      label={t("battles.inviteExpires")}
+                      expiredLabel={t("battles.inviteExpired")}
+                      className="mt-3"
+                    />
                   )}
 
                   <div className="mt-3 flex flex-wrap gap-1.5">

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
-import { useI18n } from "@/lib/i18n";
+import { LANGUAGE_STORAGE_KEY, useI18n } from "@/lib/i18n";
 import { useModules } from "@/lib/modules";
 import { THEME_STORAGE_KEY, useTheme } from "@/lib/theme";
 import { runAutoSync } from "@/lib/autoSync";
@@ -15,10 +15,7 @@ const CommandPalette = dynamic(
   { ssr: false },
 );
 
-const COLLAPSE_KEY = "codepulse_sidebar_collapsed";
-
 export function AppShell({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { user } = useAuth();
@@ -28,14 +25,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const synced = useRef(false);
 
   useEffect(() => {
-    setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
-  }, []);
-
-  useEffect(() => {
     if (!user || synced.current) return;
     synced.current = true;
-    setLanguage(user.profile.preferred_language);
-    // A theme chosen on this device wins over the account default.
+    // A language or theme chosen on this device wins over the account default.
+    if (!localStorage.getItem(LANGUAGE_STORAGE_KEY)) setLanguage(user.profile.preferred_language);
     if (!localStorage.getItem(THEME_STORAGE_KEY)) setTheme(user.profile.theme);
     if (isEnabled("integrations")) void runAutoSync();
   }, [user, isEnabled, setLanguage, setTheme]);
@@ -51,18 +44,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", handler);
   }, []);
 
-  function toggleCollapse() {
-    setCollapsed((value) => {
-      localStorage.setItem(COLLAPSE_KEY, value ? "0" : "1");
-      return !value;
-    });
-  }
-
   return (
     <div className="app-bg">
-      <DesktopSidebar collapsed={collapsed} onToggle={toggleCollapse} />
+      <DesktopSidebar />
       <MobileSidebar open={mobileOpen} onClose={() => setMobileOpen(false)} />
-      <div className="shell-content min-h-screen" data-collapsed={collapsed ? "true" : "false"}>
+      <div className="shell-content min-h-screen" data-collapsed="false">
         <Topbar onOpenMenu={() => setMobileOpen(true)} onOpenPalette={() => setPaletteOpen(true)} />
         <main>{children}</main>
       </div>

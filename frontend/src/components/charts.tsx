@@ -14,7 +14,7 @@ function useChartColors() {
         cyan: "#38bdf8",
         violet: "#a78bfa",
         grid: "rgba(255,255,255,0.06)",
-        axis: "#748078",
+        axis: "#7a877f",
         tooltipBg: "#111513",
         tooltipBorder: "rgba(255,255,255,0.13)",
         text: "#eef4ef",
@@ -26,7 +26,7 @@ function useChartColors() {
         cyan: "#0e8fbf",
         violet: "#7c5bd3",
         grid: "#e5eae6",
-        axis: "#85928a",
+        axis: "#66756c",
         tooltipBg: "#ffffff",
         tooltipBorder: "#d6ded8",
         text: "#151b17",
@@ -139,7 +139,7 @@ function VerticalBars({
   return (
     <div ref={ref} className="relative w-full" style={{ height }}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={active ? tipLabel(active.key) : ""}>
+        <svg width={width} height={height} style={{ direction: "ltr" }} role="img" aria-label={active ? tipLabel(active.key) : ""}>
           {gradient && (
             <defs>
               <linearGradient id={gradient.id} x1="0" y1="0" x2="0" y2="1">
@@ -254,7 +254,7 @@ export function RatingChart({
   const gradientId = `rating-${useId().replace(/:/g, "")}`;
   const { ref, width } = useWidth<HTMLDivElement>(height);
   const [hover, setHover] = useState<number | null>(null);
-  const margin = { top: 10, right: 10, bottom: 24, left: 52 };
+  const margin = { top: 10, right: 28, bottom: 24, left: 52 };
   const plotW = Math.max(width - margin.left - margin.right, 1);
   const plotH = Math.max(height - margin.top - margin.bottom, 1);
 
@@ -298,7 +298,7 @@ export function RatingChart({
   return (
     <div ref={ref} className="relative w-full" style={{ height }}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={t("overview.rating")}>
+        <svg width={width} height={height} style={{ direction: "ltr" }} role="img" aria-label={t("overview.rating")}>
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={colors.violet} stopOpacity={0.32} />
@@ -382,7 +382,7 @@ export function TopicBars({
   return (
     <div ref={ref} className="relative w-full" style={{ height }}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={t("analytics.solveRate")}>
+        <svg width={width} height={height} style={{ direction: "ltr" }} role="img" aria-label={t("analytics.solveRate")}>
           {[0, 25, 50, 75, 100].map((tick) => {
             const x = margin.left + (tick / 100) * plotW;
             return (
@@ -457,15 +457,14 @@ function arcPath(cx: number, cy: number, outer: number, inner: number, start: nu
 export function DifficultyPie({ data, height = 220 }: { data: { difficulty: string; total: number; solved: number }[]; height?: number }) {
   const { t, language } = useI18n();
   const colors = useChartColors();
-  const { ref, width } = useWidth<HTMLDivElement>(190);
   const [hover, setHover] = useState<number | null>(null);
   const rows = data.filter((row) => row.total > 0);
   if (rows.length === 0) return null;
   const total = rows.reduce((sum, row) => sum + row.total, 0);
-  const outer = Math.min(Math.max(width, 120), 220) / 2 - 4;
+  const outer = 96;
   const inner = outer * 0.58;
-  const cx = Math.max(width, 120) / 2;
-  const cy = 95;
+  const cx = 100;
+  const cy = 100;
   const gap = rows.length > 1 ? 0.05 : 0;
   const slices = rows.map((row, index) => {
     const before = rows.slice(0, index).reduce((sum, item) => sum + item.total, 0);
@@ -479,23 +478,21 @@ export function DifficultyPie({ data, height = 220 }: { data: { difficulty: stri
 
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row" style={{ minHeight: height }}>
-      <div ref={ref} className="relative h-[190px] w-full max-w-[220px]">
-        {width > 0 && (
-          <svg width={width} height={190} role="img" aria-label={t("common.total")}>
-            {slices.map(({ row, start, end }, index) => (
-              <path
-                key={row.difficulty}
-                d={arcPath(cx, cy, outer, inner, start, end)}
-                fill={colors.series[index % colors.series.length]}
-                opacity={hover === null || hover === index ? 1 : 0.75}
-                onMouseEnter={() => setHover(index)}
-                onMouseLeave={() => setHover(null)}
-              >
-                <title>{`${t(`difficulty.${row.difficulty}`)} — ${formatNumber(row.total, language)} ${t("common.total")}`}</title>
-              </path>
-            ))}
-          </svg>
-        )}
+      <div className="relative h-[190px] w-full max-w-[220px]">
+        <svg viewBox="0 0 200 200" className="h-full w-full" style={{ direction: "ltr" }} role="img" aria-label={t("common.total")}>
+          {slices.map(({ row, start, end }, index) => (
+            <path
+              key={row.difficulty}
+              d={arcPath(cx, cy, outer, inner, start, end)}
+              fill={colors.series[index % colors.series.length]}
+              opacity={hover === null || hover === index ? 1 : 0.75}
+              onMouseEnter={() => setHover(index)}
+              onMouseLeave={() => setHover(null)}
+            >
+              <title>{`${t(`difficulty.${row.difficulty}`)} — ${formatNumber(row.total, language)} ${t("common.total")}`}</title>
+            </path>
+          ))}
+        </svg>
         {active && hover !== null && (
           <div
             className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[10px] px-2.5 py-2 text-xs shadow-[0_10px_30px_rgba(0,0,0,.2)]"

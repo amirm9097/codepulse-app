@@ -107,9 +107,11 @@ export default function FriendsPage() {
 
       <form onSubmit={(event) => void search(event)} className="card mt-6 flex flex-wrap items-center gap-2 p-3">
         <div className="relative min-w-0 flex-1">
-          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+          <span className="search-icon" aria-hidden="true">
+            <Search size={15} />
+          </span>
           <input
-            className="input ps-9"
+            className="input ps-11"
             type="search"
             enterKeyHint="search"
             placeholder={t("friends.searchPlaceholder")}

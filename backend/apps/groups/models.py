@@ -14,6 +14,7 @@ class Group(models.Model):
     """A small private group. Joining needs the code, so groups stay quiet."""
 
     name = models.CharField(max_length=60)
+    avatar = models.ImageField(upload_to="group-avatars/", blank=True, null=True)
     code = models.CharField(max_length=12, unique=True, default=new_group_code)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="owned_groups")
     created_at = models.DateTimeField(auto_now_add=True)

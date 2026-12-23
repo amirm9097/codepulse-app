@@ -11,7 +11,7 @@ from apps.notifications.models import Notification
 
 from .models import Goal, GoalProgress
 from .serializers import GoalSerializer
-from .services import refresh_auto_goals, solved_total_for
+from .services import refresh_auto_goals
 
 
 class GoalViewSet(viewsets.ModelViewSet):
@@ -23,13 +23,6 @@ class GoalViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return Goal.objects.filter(user=self.request.user).prefetch_related("logs")
-
-    def get_serializer_context(self):
-        context = super().get_serializer_context()
-        user = getattr(self.request, "user", None)
-        if user is not None and user.is_authenticated:
-            context["solved_total"] = solved_total_for(user)
-        return context
 
     def list(self, request, *args, **kwargs):
         # Automatic goals read the solved total, so keep their stored value current.
@@ -50,7 +43,7 @@ class GoalViewSet(viewsets.ModelViewSet):
         goal = self.get_object()
         if goal.track_solved_total:
             raise ValidationError(
-                {"detail": "This goal follows your solved total. Progress updates by itself."}
+                {"detail": "This goal syncs automatically. Progress updates by itself."}
             )
         try:
             increment = int(request.data.get("increment", 1))
@@ -88,7 +81,7 @@ class GoalViewSet(viewsets.ModelViewSet):
         goal = self.get_object()
         if goal.track_solved_total:
             raise ValidationError(
-                {"detail": "This goal follows your solved total. Progress updates by itself."}
+                {"detail": "This goal syncs automatically. Progress updates by itself."}
             )
         goal.current_value = goal.target_value
         goal.save()

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   CalendarDays,
+  Check,
   ExternalLink,
   Plus,
   RefreshCw,
@@ -44,6 +45,7 @@ type PlatformContest = {
   start_at: string;
   duration_minutes: number;
   kind: string;
+  registered?: boolean;
 };
 
 export default function ContestsPage() {
@@ -57,6 +59,7 @@ export default function ContestsPage() {
   const [newProblem, setNewProblem] = useState("");
   const [nowTick, setNowTick] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const [registeredIds, setRegisteredIds] = useState<Set<string>>(new Set());
   const syncedOnce = useRef(false);
 
   const contests = useApiResource<Page<Contest>>(`/contests/${buildQuery({ page_size: 60, ordering: "-start_at" })}`);
@@ -102,6 +105,18 @@ export default function ContestsPage() {
       .filter((contest) => contest.status === "completed" || new Date(contest.start_at).getTime() <= now)
       .sort((a, b) => new Date(b.start_at).getTime() - new Date(a.start_at).getTime());
   }, [contests.data, now]);
+
+  async function markRegistered(contest: PlatformContest) {
+    try {
+      await api("/contests/platform-register/", {
+        method: "POST",
+        body: JSON.stringify({ external_id: contest.external_id }),
+      });
+      setRegisteredIds((current) => new Set(current).add(contest.external_id));
+    } catch {
+      // The registration link still opens even if local tracking fails.
+    }
+  }
 
   async function saveCalendar() {
     try {
@@ -295,14 +310,21 @@ export default function ContestsPage() {
                   <p className="mt-0.5 text-xs font-bold" style={{ color: "var(--accent)" }} key={nowTick}>{formatCountdown(contest.start_at, language)}</p>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <a
-                    href={contest.register_url ?? `https://codeforces.com/contestRegistration/${contest.external_id}`}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="btn btn-primary btn-sm"
-                  >
-                    {t("contests.register")} <ExternalLink size={12} />
-                  </a>
+                  {contest.registered || registeredIds.has(contest.external_id) ? (
+                    <button type="button" className="btn btn-outline btn-sm" disabled>
+                      <Check size={12} /> {t("contests.registered")}
+                    </button>
+                  ) : (
+                    <a
+                      href={contest.register_url ?? `https://codeforces.com/contestRegistration/${contest.external_id}`}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => void markRegistered(contest)}
+                    >
+                      {t("contests.register")} <ExternalLink size={12} />
+                    </a>
+                  )}
                   <a href={contest.url} target="_blank" rel="noreferrer noopener" className="icon-btn h-8 w-8" aria-label={t("problems.url")}>
                     <ExternalLink size={13} />
                   </a>
@@ -387,7 +409,7 @@ export default function ContestsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={t("common.delete")}
-        message={t("contests.noHistory")}
+        message={t("contests.confirmDelete")}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void deleteContest()}
         busy={busy}

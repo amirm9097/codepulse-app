@@ -15,3 +15,9 @@ media/
 # Local deployment secrets (never commit)
 /deploy/vercel-render/secrets.env
 /deploy/vercel/secrets.env
+
+# Local Android signing key and app build output
+/apps/android/keystore/
+/apps/*/build/
+/apps/*/obj/
+/apps/*/bin/

@@ -10,7 +10,7 @@ import { ApiError, api } from "@/lib/api";
 import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
-import { formatCountdown, formatNumber } from "@/lib/format";
+import { formatCountdown, formatDate, formatNumber } from "@/lib/format";
 import type { DailyStageItem, DailyToday } from "@/lib/types";
 
 const STAGE_TONE = { workout: "green", challenger: "amber", bonus: "purple" } as const;
@@ -59,6 +59,19 @@ export default function DailyPage() {
 
   const progress = data.progress;
   const percent = Math.round((progress.required_completed / Math.max(1, progress.required_total)) * 100);
+  const historyByDate = new Map(data.history.map((day) => [day.date, day]));
+  const todayDate = new Date(`${data.date}T00:00:00Z`);
+  const historyDays = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(todayDate);
+    date.setUTCDate(date.getUTCDate() - (13 - index));
+    const iso = date.toISOString().slice(0, 10);
+    return historyByDate.get(iso) ?? {
+      date: iso,
+      required_completed: 0,
+      required_total: progress.required_total,
+      bonus_completed: false,
+    };
+  });
 
   return (
     <div className="page-container">
@@ -136,15 +149,18 @@ export default function DailyPage() {
         ))}
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.4fr_1fr]">
         <section className="card p-5">
           <h2 className="section-title">{t("daily.history")}</h2>
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {data.history.length === 0 && <p className="muted text-xs">{t("daily.noContests")}</p>}
-            {data.history.map((day) => (
-              <div key={day.date} className="surface-inset flex w-[74px] flex-col items-center gap-1 p-2 text-[9px]">
-                <span className="muted">{day.date.slice(5)}</span>
-                <span className="text-[13px] font-semibold">{day.required_completed}/{day.required_total}</span>
+          <div className="mt-4 grid grid-cols-7 gap-1.5">
+            {historyDays.map((day) => (
+              <div
+                key={day.date}
+                className="surface-inset flex flex-col items-center gap-1 p-2 text-[9px]"
+                style={day.date === data.date ? { borderColor: "var(--accent)" } : undefined}
+              >
+                <span className="muted">{formatDate(`${day.date}T00:00:00Z`, language, { day: "numeric", month: "short", timeZone: "UTC" })}</span>
+                <span className="text-[13px] font-semibold">{formatNumber(day.required_completed, language)}/{formatNumber(day.required_total, language)}</span>
                 {day.bonus_completed ? <span className="badge badge-purple">+1</span> : <span className="muted">—</span>}
               </div>
             ))}

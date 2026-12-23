@@ -154,6 +154,7 @@ export default function ProblemsPage() {
     event.preventDefault();
     if (!detail) return;
     setAttemptError("");
+    setBusy(true);
     try {
       const updated = await api<Problem>(`/problems/${detail.id}/attempts/`, {
         method: "POST",
@@ -171,6 +172,8 @@ export default function ProblemsPage() {
       refresh();
     } catch (err) {
       setAttemptError(err instanceof Error ? err.message : t("errors.generic"));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -192,9 +195,11 @@ export default function ProblemsPage() {
       <div className="card mt-6 p-4">
         <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
           <div className="relative flex-1">
-            <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+            <span className="search-icon" aria-hidden="true">
+              <Search size={14} />
+            </span>
             <input
-              className="input ps-9"
+              className="input ps-11"
               placeholder={t("problems.searchPlaceholder")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -481,7 +486,7 @@ export default function ProblemsPage() {
                   {detail.attempts.map((item) => (
                     <li key={item.id} className="surface-inset flex items-center justify-between gap-3 p-2.5 text-xs">
                       <span className="flex items-center gap-2">
-                        <span className="badge badge-gray">{item.outcome}</span>
+                        <span className="badge badge-gray">{t(`problems.outcome.${item.outcome}`)}</span>
                         {item.duration_minutes ? <span className="muted">{formatDuration(item.duration_minutes, language)}</span> : null}
                       </span>
                       <span className="muted text-[10px]">{formatDate(item.created_at, language, { month: "short", day: "numeric" })}</span>
@@ -496,9 +501,9 @@ export default function ProblemsPage() {
               <div className="grid grid-cols-2 gap-2.5">
                 <Field label={t("problems.attemptOutcome")} htmlFor="attempt-outcome">
                   <select id="attempt-outcome" className="select" value={attempt.outcome} onChange={(event) => setAttempt((current) => ({ ...current, outcome: event.target.value }))}>
-                    <option value="solved">{t("status.solved")}</option>
-                    <option value="partial">{t("common.unknown")}</option>
-                    <option value="failed">{t("status.unsolved")}</option>
+                    <option value="solved">{t("problems.outcome.solved")}</option>
+                    <option value="partial">{t("problems.outcome.partial")}</option>
+                    <option value="failed">{t("problems.outcome.failed")}</option>
                   </select>
                 </Field>
                 <Field label={t("problems.attemptDuration")} htmlFor="attempt-duration">

@@ -166,7 +166,7 @@ export default function TeamsPage() {
             </div>
             <div className="flex flex-wrap gap-1.5">
               <Badge tone="green">{t("teams.rating")} {formatNumber(myTeam.rating, language)}</Badge>
-              <Badge tone="gray">{myTeam.wins}W / {myTeam.losses}L</Badge>
+              <Badge tone="gray">{t("teams.wl", { wins: formatNumber(myTeam.wins, language), losses: formatNumber(myTeam.losses, language) })}</Badge>
             </div>
           </div>
 
@@ -199,7 +199,7 @@ export default function TeamsPage() {
               {myTeam.visibility === "code" && (
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="surface-inset px-2 py-1 font-mono text-[11px] tracking-wider">{myTeam.join_code}</span>
-                  <button className="btn btn-ghost btn-sm" onClick={() => void navigator.clipboard.writeText(myTeam.join_code).then(() => toast(t("teams.copied")))}>
+                  <button className="btn btn-ghost btn-sm" onClick={() => void navigator.clipboard.writeText(myTeam.join_code).then(() => toast(t("teams.copied"))).catch(() => toast(t("errors.generic"), "error"))}>
                     <Copy size={11} /> {t("teams.copy")}
                   </button>
                   <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(() => api(`/teams/${myTeam.slug}/regenerate_code/`, { method: "POST" }), t("teams.codeRegenerated"))}>
@@ -237,7 +237,7 @@ export default function TeamsPage() {
               <li key={competition.slug} className="surface-inset p-3 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link href={`/teams/competitions/${competition.slug}`} className="link-green min-w-0 flex-1 truncate font-medium">{competition.name}</Link>
-                  <Badge tone={competition.status === "running" ? "green" : competition.status === "finished" ? "gray" : "amber"}>{competition.status}</Badge>
+                  <Badge tone={competition.status === "running" ? "green" : competition.status === "finished" ? "gray" : "amber"}>{t(`teams.status.${competition.status}`)}</Badge>
                   {competition.my_team_registered && <Badge tone="green">{t("tournaments.registered")}</Badge>}
                 </div>
                 <p className="muted mt-1">{formatDateTime(competition.starts_at, language)} · {competition.registered_teams}/{competition.max_teams} {t("leaderboard.teams")}</p>
@@ -268,7 +268,7 @@ export default function TeamsPage() {
             {teams.data?.teams.map((team) => (
               <li key={team.slug} className="surface-inset flex flex-wrap items-center gap-2 p-3 text-[11px]">
                 <span className="min-w-0 flex-1 truncate font-medium">{team.name}</span>
-                <span className="muted">{team.members.length} {t("leaderboard.members")} · {formatNumber(team.rating, language)}</span>
+                <span className="muted">{formatNumber(team.members.length, language)} {t("leaderboard.members")} · {formatNumber(team.rating, language)}</span>
                 <Badge tone={team.visibility === "public" ? "gray" : "amber"}>
                   {team.visibility === "public" ? t("teams.public") : team.visibility === "code" ? t("teams.code") : t("teams.inviteOnly")}
                 </Badge>
@@ -301,7 +301,7 @@ export default function TeamsPage() {
             <textarea id="team-description" className="textarea" value={description} onChange={(event) => setDescription(event.target.value)} />
           </Field>
           <Field label={t("common.category")} htmlFor="team-visibility">
-            <select id="team-visibility" className="input" value={visibility} onChange={(event) => setVisibility(event.target.value as "public" | "invite" | "code")}>
+            <select id="team-visibility" className="select" value={visibility} onChange={(event) => setVisibility(event.target.value as "public" | "invite" | "code")}>
               <option value="public">{t("teams.public")}</option>
               <option value="invite">{t("teams.invite")}</option>
               <option value="code">{t("teams.code")}</option>

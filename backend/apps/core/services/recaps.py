@@ -1,8 +1,8 @@
 """Weekly and monthly recaps from stored records.
 
 Recaps are reproducible: they are calculated from the same records that
-Performance Insights uses, so both always agree. Week boundaries are ISO weeks
-in the user's own timezone. Months are calendar months.
+Performance Insights uses, so both always agree. Weeks run from Saturday to
+Friday in the user's own timezone. Months are calendar months.
 """
 from collections import Counter
 from datetime import date, datetime, time, timedelta
@@ -14,6 +14,8 @@ from django.utils import timezone
 
 from apps.contests.models import Contest, RatingHistory
 from apps.problems.models import Problem, ProblemAttempt
+
+from .weeks import week_start
 
 RECAP_FIELDS = (
     "solved", "attempted", "acceptance", "rating", "contests",
@@ -30,14 +32,23 @@ def user_tz(user):
 
 
 def parse_week(value):
+    """Return the Saturday that starts the requested week.
+
+    Accepts a date (YYYY-MM-DD) or an ISO week label (2026-W50). The ISO week
+    label uses the Saturday of that ISO week.
+    """
     if not value:
-        today = timezone.localdate()
-        return today - timedelta(days=today.weekday())
+        return week_start(timezone.localdate())
+    if "W" not in value:
+        try:
+            return week_start(date.fromisoformat(value))
+        except ValueError:
+            raise ValueError("Use a date like 2026-12-19 or a week like 2026-W50.")
     try:
         year, week = value.split("-W")
-        return date.fromisocalendar(int(year), int(week), 1)
+        return date.fromisocalendar(int(year), int(week), 6)
     except (ValueError, AttributeError):
-        raise ValueError("Use the ISO week format 2026-W50.")
+        raise ValueError("Use a date like 2026-12-19 or a week like 2026-W50.")
 
 
 def parse_month(value):
@@ -203,7 +214,7 @@ def build_recap(user, kind="weekly", period=None):
         start_day = parse_week(period)
         end_day = start_day + timedelta(days=6)
         length = 7
-        label = f"Week {start_day.isocalendar().year}-W{start_day.isocalendar().week:02d}"
+        label = f"Week of {start_day.isoformat()}"
     elif kind == "monthly":
         start_day = parse_month(period)
         next_month = (start_day.replace(day=28) + timedelta(days=4)).replace(day=1)
@@ -288,9 +299,9 @@ def recap_history(user, kind="weekly", limit=12):
     rows = []
     day = timezone.localdate()
     if kind == "weekly":
-        cursor = day - timedelta(days=day.weekday())
+        cursor = week_start(day)
         for _ in range(limit):
-            period = f"{cursor.isocalendar().year}-W{cursor.isocalendar().week:02d}"
+            period = cursor.isoformat()
             recap = build_recap(user, "weekly", period)
             if recap["has_data"]:
                 rows.append({

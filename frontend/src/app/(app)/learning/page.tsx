@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
+import { formatNumber } from "@/lib/format";
 import type { LearningPathSummary } from "@/lib/types";
 
 type Response = { paths: LearningPathSummary[]; active_path: string | null };
@@ -76,13 +77,13 @@ export default function LearningPage() {
                 <Badge tone={path.level === "advanced" ? "purple" : path.level === "intermediate" ? "amber" : "green"}>
                   {t(`learning.level.${path.level}`)}
                 </Badge>
-                {path.enrollment_status && <Badge tone="gray">{path.enrollment_status}</Badge>}
+                {path.enrollment_status && <Badge tone="gray">{t(`learning.enrollment.${path.enrollment_status}`)}</Badge>}
               </div>
               <h2 className="mt-3 text-sm font-semibold">{path.title}</h2>
               <p className="text2 mt-1.5 line-clamp-3 text-[11px] leading-5">{path.description}</p>
               <p className="muted mt-2 flex items-center gap-3 text-[10px]">
-                <span className="flex items-center gap-1"><BookOpen size={10} /> {language === "fa" ? path.topic_count.toLocaleString("fa-IR") : path.topic_count} {t("learning.topics")}</span>
-                <span className="flex items-center gap-1"><Clock size={10} /> {path.estimated_hours}h</span>
+                <span className="flex items-center gap-1"><BookOpen size={10} /> {formatNumber(path.topic_count, language)} {t("learning.topics")}</span>
+                <span className="flex items-center gap-1"><Clock size={10} /> {t("learning.hours", { hours: formatNumber(path.estimated_hours, language) })}</span>
               </p>
               {path.recommended_reason && (
                 <p className="mt-2 text-[10px]" style={{ color: "var(--accent)" }}>
@@ -91,8 +92,8 @@ export default function LearningPage() {
               )}
               <div className="mt-3">
                 <div className="flex items-center justify-between text-[10px]">
-                  <span className="muted">{t("learning.progress", { done: path.completed, total: path.topic_count })}</span>
-                  <span>{path.percent}%</span>
+                  <span className="muted">{t("learning.progress", { done: formatNumber(path.completed, language), total: formatNumber(path.topic_count, language) })}</span>
+                  <span>{formatNumber(path.percent, language)}%</span>
                 </div>
                 <div className="progress mt-1.5"><span style={{ width: `${path.percent}%` }} /></div>
               </div>

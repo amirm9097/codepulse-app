@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 type DrawerProps = {
   open: boolean;
@@ -12,6 +13,7 @@ type DrawerProps = {
 };
 
 export function Drawer({ open, onClose, title, children, footer }: DrawerProps) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const handler = (event: KeyboardEvent) => {
@@ -33,7 +35,7 @@ export function Drawer({ open, onClose, title, children, footer }: DrawerProps) 
       <aside className="drawer absolute inset-y-0 end-0 flex w-full max-w-xl flex-col">
         <header className="flex items-center justify-between gap-3 border-b p-5" style={{ borderColor: "var(--line)" }}>
           <h2 className="text-base font-semibold">{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <button className="icon-btn" onClick={onClose} aria-label={t("common.close")}>
             <X size={16} />
           </button>
         </header>

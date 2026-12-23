@@ -87,6 +87,7 @@ export type Goal = {
   title: string;
   description: string;
   category: "practice" | "rating" | "topic" | "contest" | "review" | "general";
+  topic: string;
   target_value: number;
   current_value: number;
   track_solved_total: boolean;
@@ -360,6 +361,7 @@ export type PublicProfile = {
 export type Group = {
   id: number;
   name: string;
+  avatar_url: string | null;
   code: string;
   member_count: number;
   is_owner: boolean;

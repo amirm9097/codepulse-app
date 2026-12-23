@@ -13,9 +13,12 @@ export function formatDate(
   options: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" },
 ): string {
   if (!value) return "—";
-  const date = typeof value === "string" ? new Date(value) : value;
+  // Calendar-only values must show the same day in every timezone.
+  const isDateOnly = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = typeof value === "string" ? new Date(isDateOnly ? `${value}T00:00:00Z` : value) : value;
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(localeFor(language), options).format(date);
+  const resolvedOptions = isDateOnly && !options.timeZone ? { ...options, timeZone: "UTC" } : options;
+  return new Intl.DateTimeFormat(localeFor(language), resolvedOptions).format(date);
 }
 
 export function formatTime(value: string | Date | null | undefined, language: "en" | "fa"): string {
@@ -66,6 +69,19 @@ export function formatCountdown(value: string, language: "en" | "fa"): string {
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
+}
+
+export function formatClock(milliseconds: number, language: "en" | "fa"): string {
+  const total = Math.max(0, Math.floor(milliseconds / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const parts = hours > 0 ? [hours, minutes, seconds] : [minutes, seconds];
+  const formatter = new Intl.NumberFormat(localeFor(language), {
+    minimumIntegerDigits: 2,
+    useGrouping: false,
+  });
+  return parts.map((part) => formatter.format(part)).join(":");
 }
 
 export function formatDuration(minutes: number | null | undefined, language: "en" | "fa"): string {

@@ -86,7 +86,7 @@ export function NotificationCenter() {
         )}
       </button>
       {open && (
-        <div className="menu absolute end-0 top-11 w-[320px] p-0 sm:w-[360px]">
+        <div className="menu fixed end-3 top-16 w-[min(320px,calc(100vw-24px))] p-0 sm:absolute sm:end-0 sm:top-11 sm:w-[360px]">
           <div className="flex items-center justify-between border-b px-3.5 py-2.5" style={{ borderColor: "var(--line)" }}>
             <p className="text-xs font-semibold">{t("notifications.title")}</p>
             {unread > 0 && (

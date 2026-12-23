@@ -53,7 +53,7 @@ export default function AnalyticsPage() {
   const kpis = [
     { label: t("analytics.acceptance"), value: data.acceptance_rate !== null ? `${formatNumber(data.acceptance_rate, language)}%` : "—", icon: Target },
     { label: t("analytics.solvedTotal"), value: formatNumber(data.totals.solved, language), icon: TrendingUp },
-    { label: t("analytics.attempts"), value: formatNumber(data.totals.attempts, language), icon: Activity },
+    { label: t("analytics.attempts"), value: formatNumber(data.totals.solved + data.totals.attempted, language), icon: Activity },
     { label: t("analytics.avgTime"), value: formatDuration(data.solving_time.average, language), icon: Clock },
     { label: t("analytics.medianTime"), value: formatDuration(data.solving_time.median, language), icon: Clock },
     { label: t("analytics.reviewsCompleted"), value: formatNumber(data.totals.reviews_completed, language), icon: Flame },
@@ -116,7 +116,7 @@ export default function AnalyticsPage() {
               <div key={row.difficulty} className="flex items-center gap-3 text-xs">
                 <span className="w-16 shrink-0">{t(`difficulty.${row.difficulty}`)}</span>
                 <div className="progress flex-1"><span style={{ width: `${row.rate}%` }} /></div>
-                <span className="muted w-16 text-end text-[10px]">{row.solved}/{row.total}</span>
+                <span className="muted w-16 text-end text-[10px]">{formatNumber(row.solved, language)}/{formatNumber(row.total, language)}</span>
               </div>
             ))}
           </div>
@@ -179,7 +179,7 @@ export default function AnalyticsPage() {
           { label: t("analytics.totalTracked"), value: formatNumber(data.totals.tracked, language) },
           { label: t("analytics.contests"), value: formatNumber(data.totals.contests, language) },
           { label: t("analytics.avgRatingChange"), value: data.average_rating_change === null ? "—" : `${data.average_rating_change >= 0 ? "+" : ""}${formatNumber(data.average_rating_change, language)}` },
-          { label: t("common.total"), value: `${formatNumber(data.solving_time.samples, language)}` },
+          { label: t("analytics.timedSamples"), value: formatNumber(data.solving_time.samples, language) },
         ].map((item) => (
           <div key={item.label} className="card p-4">
             <p className="mini-label">{item.label}</p>

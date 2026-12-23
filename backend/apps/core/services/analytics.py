@@ -12,8 +12,9 @@ from django.utils import timezone
 
 from apps.contests.models import Contest, RatingHistory, UpcomingContest
 from apps.goals.models import Goal
-from apps.goals.services import goal_value, solved_total_for
+from apps.goals.services import goal_value
 from apps.integrations.models import PlatformAccount
+from .weeks import week_start
 from apps.problems.models import Problem, ProblemAttempt
 from apps.reviews.models import Review, ReviewEvent
 
@@ -69,10 +70,17 @@ def _local_dates(times):
     return [timezone.localtime(value).date() for value in times]
 
 
+def _this_week_count(solved_times):
+    start = week_start(timezone.localdate())
+    return sum(
+        1 for value in solved_times
+        if timezone.localtime(value).date() >= start
+    )
+
+
 def user_headline_stats(user, solved_times=None):
     problems = Problem.objects.filter(user=user)
     solved = problems.filter(status=Problem.Status.SOLVED)
-    week_ago = timezone.now() - timedelta(days=7)
     ratings = RatingHistory.objects.filter(user=user).order_by("recorded_at")
     latest = ratings.last()
     best = ratings.order_by("-rating").first()
@@ -82,7 +90,7 @@ def user_headline_stats(user, solved_times=None):
         "solved": solved.count(),
         "profile_solved": profile_solved_total(user),
         "tracked": problems.count(),
-        "solved_this_week": sum(1 for value in solved_times if value >= week_ago),
+        "solved_this_week": _this_week_count(solved_times),
         "current_rating": latest.rating if latest else None,
         "rating_platform": latest.platform if latest else None,
         "max_rating": best.rating if best else None,
@@ -149,8 +157,8 @@ def topic_stats(user):
 
 
 def weekly_activity(user, days=7, solved_times=None):
-    today = timezone.localdate()
-    start = today - timedelta(days=days - 1)
+    """Return the current Saturday-Friday week."""
+    start = week_start(timezone.localdate())
     if solved_times is None:
         solved_times = _solved_times(user)
     counts = Counter(_local_dates(solved_times))
@@ -186,14 +194,15 @@ def monthly_progress(user, months=6, solved_times=None):
 
 
 def heatmap(user, days=365, solved_times=None):
-    today = timezone.localdate()
-    start = today - timedelta(days=days - 1)
+    """Return full Saturday-Friday weeks that cover about one year."""
+    weeks = max(1, (days + 6) // 7)
+    start = week_start(timezone.localdate()) - timedelta(weeks=weeks - 1)
     if solved_times is None:
         solved_times = _solved_times(user)
     counts = Counter(_local_dates(solved_times))
     return [
         {"date": (start + timedelta(days=index)).isoformat(), "count": counts.get(start + timedelta(days=index), 0)}
-        for index in range(days)
+        for index in range(weeks * 7)
     ]
 
 
@@ -229,14 +238,13 @@ def team_headline_stats(user_ids):
         latest_rating[row["user_id"]] = row["rating"]
         current_max = max_rating.get(row["user_id"])
         max_rating[row["user_id"]] = row["rating"] if current_max is None else max(current_max, row["rating"])
-    week_ago = timezone.now() - timedelta(days=7)
     result = {}
     for user_id in ids:
         user_times = times.get(user_id, [])
         result[user_id] = {
             "solved": solved_counts.get(user_id, 0),
             "profile_solved": profile_solved.get(user_id),
-            "solved_this_week": sum(1 for value in user_times if value >= week_ago),
+            "solved_this_week": _this_week_count(user_times),
             "streak": current_streak(_local_dates(user_times)),
             "current_rating": latest_rating.get(user_id),
             "max_rating": max_rating.get(user_id),
@@ -349,8 +357,6 @@ def overview(user):
         unrated=Count("id", filter=Q(status=Problem.Status.SOLVED, rating__isnull=True)),
     )
     profile_solved = profile_solved_total(user)
-    # Same rule as solved_total_for(): profile total first, then stored solved count.
-    solved_total = profile_solved if profile_solved is not None else totals["solved"]
     shared_upcoming = list(UpcomingContest.objects.filter(start_at__gte=now).order_by("start_at")[:5])
     upcoming_payload = [
         {
@@ -379,7 +385,6 @@ def overview(user):
     latest_rating = rating_history[-1] if rating_history else None
     max_rating = max((point["rating"] for point in rating_history), default=None)
     solved_times = _solved_times(user)
-    week_ago = timezone.now() - timedelta(days=7)
     topics = topic_stats(user)
     return {
         "generated_at": now.isoformat(),
@@ -391,7 +396,7 @@ def overview(user):
             "unsolved": totals["unsolved"],
             "needs_review": totals["needs_review"],
             "bookmarked": totals["bookmarked"],
-            "solved_this_week": sum(1 for value in solved_times if value >= week_ago),
+            "solved_this_week": _this_week_count(solved_times),
             "streak": current_streak(_local_dates(solved_times)),
             "current_rating": latest_rating["rating"] if latest_rating else None,
             "rating_platform": latest_rating["platform"] if latest_rating else None,
@@ -412,9 +417,9 @@ def overview(user):
             {
                 "id": goal.id,
                 "title": goal.title,
-                "current_value": goal_value(goal, solved_total),
+                "current_value": goal_value(goal),
                 "target_value": goal.target_value,
-                "progress_percent": min(100, round(goal_value(goal, solved_total) / goal.target_value * 100))
+                "progress_percent": min(100, round(goal_value(goal) / goal.target_value * 100))
                 if goal.target_value
                 else 0,
                 "deadline": goal.deadline.isoformat() if goal.deadline else None,

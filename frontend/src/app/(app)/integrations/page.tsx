@@ -16,6 +16,7 @@ import {
   Unplug,
   Upload,
 } from "lucide-react";
+import { DownloadSection } from "@/components/DownloadSection";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -212,7 +213,7 @@ export default function IntegrationsPage() {
         {items.map((item) => {
           const account = byPlatform.get(item.platform);
           return (
-            <article key={item.platform} className="card card-hover flex flex-col p-5">
+            <article key={item.platform} className="card card-hover flex h-full flex-col p-5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <span className="grid h-10 w-10 place-items-center rounded-xl text-xs font-bold" style={{ background: "var(--green-soft)", color: item.color }}>
@@ -236,7 +237,7 @@ export default function IntegrationsPage() {
               <p className="muted mt-3 text-[11px] leading-5">{t(`integrations.note.${item.platform}`)}</p>
 
               {account ? (
-                <div className="mt-4 space-y-3">
+                <div className="mt-4 flex flex-1 flex-col gap-3">
                   <div className="surface-inset p-3 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="muted">{t("integrations.handle")}</span>
@@ -264,7 +265,7 @@ export default function IntegrationsPage() {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
                     {item.sync && (
                       <button className="btn btn-secondary btn-sm" onClick={() => void syncAccount(account)} disabled={syncing === account.id}>
                         <RefreshCw size={12} className={syncing === account.id ? "spin" : ""} /> {syncing === account.id ? t("integrations.syncing") : t("integrations.syncNow")}
@@ -279,7 +280,7 @@ export default function IntegrationsPage() {
                         <ShieldCheck size={12} /> {account.verified ? t("verify.verified") : t("verify.title")}
                       </Link>
                     )}
-                    <button className="btn btn-ghost btn-sm" onClick={() => setRemoveTarget(account)}><Unplug size={12} /></button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setRemoveTarget(account)} aria-label={t("integrations.confirmDisconnect")}><Unplug size={12} /></button>
                   </div>
                 </div>
               ) : (
@@ -304,7 +305,7 @@ export default function IntegrationsPage() {
                 <span className="muted">· {account.last_sync ? formatDateTime(account.last_sync.created_at, language) : t("integrations.never")}</span>
                 {account.last_sync && (
                   <>
-                    <span className={account.last_sync.status === "success" ? "badge badge-green" : "badge badge-red"}>{account.last_sync.status}</span>
+                    <span className={account.last_sync.status === "success" ? "badge badge-green" : "badge badge-red"}>{t(`integrations.syncStatus.${account.last_sync.status}`)}</span>
                     <span className="muted">{account.last_sync.message}</span>
                   </>
                 )}
@@ -314,6 +315,8 @@ export default function IntegrationsPage() {
           </div>
         </section>
       )}
+
+      <DownloadSection compact />
 
       <Modal
         open={Boolean(connectPlatform)}
@@ -411,7 +414,7 @@ function SyncRecords({ account }: { account: Integration | null }) {
     <ul className="space-y-2">
       {records.data.map((record) => (
         <li key={record.id} className="surface-inset flex flex-wrap items-center gap-2 p-3 text-[11px]">
-          <span className={record.status === "success" ? "badge badge-green" : record.status === "failed" ? "badge badge-red" : "badge badge-amber"}>{record.status}</span>
+          <span className={record.status === "success" ? "badge badge-green" : record.status === "failed" ? "badge badge-red" : "badge badge-amber"}>{t(`integrations.syncStatus.${record.status}`)}</span>
           <span className="text2 flex-1">{record.message}</span>
           <span className="muted">{formatDateTime(record.created_at, language)}</span>
           <span className="muted">

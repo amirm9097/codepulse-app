@@ -17,6 +17,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 import { LanguageSwitcher } from "@/components/shell/LanguageSwitcher";
+import { DownloadSection } from "@/components/DownloadSection";
 
 const FEATURES = [
   { icon: Plug, title: "landing.f1.title", body: "landing.f1.body" },
@@ -87,7 +88,7 @@ export default function HomePage() {
                   <p className="eyebrow">{t("overview.heatmap")}</p>
                   <p className="mt-1 text-sm font-semibold">{t("overview.weekly")}</p>
                 </div>
-                <span className="badge badge-green">LIVE DATA</span>
+                <span className="badge badge-green">{t("landing.liveData")}</span>
               </div>
               <div className="mt-5 grid grid-cols-3 gap-3">
                 {[
@@ -157,6 +158,8 @@ export default function HomePage() {
             ))}
           </div>
         </section>
+
+        <DownloadSection />
 
         <section className="mx-auto max-w-7xl px-5 pb-20 md:px-8">
           <div className="card glow flex flex-col items-center justify-between gap-6 p-8 text-center md:flex-row md:text-start">

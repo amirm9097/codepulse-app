@@ -39,7 +39,7 @@ class OverviewAPITests(TestCase):
         self.assertEqual(stats["solved"], 1)
         self.assertEqual(stats["active_goals"], 1)
         self.assertEqual(stats["reviews_due"], 1)
-        self.assertEqual(len(response.data["heatmap"]), 365)
+        self.assertEqual(len(response.data["heatmap"]), 371)
         self.assertTrue(response.data["has_data"])
 
     def test_overview_shows_codeforces_profile_solved_total(self):

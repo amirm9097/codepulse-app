@@ -81,7 +81,7 @@ export default function RegisterPage() {
           <p className="muted text-[10px]">{t("auth.passwordHint")}</p>
           <AuthError message={error} />
           <button className="btn btn-primary btn-lg w-full" disabled={busy}>
-            {busy ? <><Loader2 size={16} className="spin" /> {t("common.loading")}</> : t("auth.signUp")}
+            {busy ? <><Loader2 size={16} className="spin" /> {t("auth.creating")}</> : t("auth.signUp")}
           </button>
         </form>
 

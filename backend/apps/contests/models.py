@@ -20,6 +20,27 @@ class UpcomingContest(models.Model):
         return self.name
 
 
+class PlatformContestRegistration(models.Model):
+    """A user marked a shared Codeforces contest as registered."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="platform_contest_registrations")
+    platform = models.CharField(max_length=20, default="codeforces")
+    external_id = models.CharField(max_length=120)
+    contest_name = models.CharField(max_length=200, blank=True)
+    url = models.URLField(blank=True)
+    start_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["user", "platform", "external_id"],
+            name="unique_platform_contest_registration",
+        )]
+
+    def __str__(self):
+        return f"{self.user} registered for {self.contest_name or self.external_id}"
+
+
 class Contest(models.Model):
     class Status(models.TextChoices):
         UPCOMING = "upcoming", "Upcoming"

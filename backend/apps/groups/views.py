@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.db import transaction
 from django.db.models import Count
 from rest_framework import permissions, status, viewsets
@@ -6,6 +8,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from apps.accounts.models import Profile
+from apps.accounts.views import validate_avatar_file
 from apps.core.services.analytics import team_headline_stats
 
 from .models import MAX_GROUP_SIZE, Group, GroupMember
@@ -40,6 +43,31 @@ class GroupViewSet(viewsets.ModelViewSet):
         if instance.owner_id != self.request.user.pk:
             raise PermissionDenied("Only the owner can delete this group.")
         instance.delete()
+
+    @action(detail=True, methods=["post", "delete"])
+    def avatar(self, request, pk=None):
+        group = self.get_object()
+        if group.owner_id != request.user.pk:
+            raise PermissionDenied("Only the owner can change the group picture.")
+        if request.method == "DELETE":
+            if group.avatar:
+                group.avatar.delete(save=False)
+            group.avatar = None
+            group.save(update_fields=["avatar"])
+            return Response(self.get_serializer(group).data)
+        uploaded = request.FILES.get("avatar")
+        if not uploaded:
+            return Response({"avatar": ["Choose an image file."]}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            extension = validate_avatar_file(uploaded)
+        except ValueError as exc:
+            return Response({"avatar": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        uploaded.name = f"group-{group.pk}-{uuid4().hex[:12]}{extension}"
+        if group.avatar:
+            group.avatar.delete(save=False)
+        group.avatar = uploaded
+        group.save(update_fields=["avatar"])
+        return Response(self.get_serializer(group).data)
 
     @action(detail=False, methods=["post"])
     def join(self, request):

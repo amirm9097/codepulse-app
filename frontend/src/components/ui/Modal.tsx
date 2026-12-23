@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 type ModalProps = {
   open: boolean;
@@ -14,6 +15,7 @@ type ModalProps = {
 };
 
 export function Modal({ open, onClose, title, description, children, footer, size = "md" }: ModalProps) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const handler = (event: KeyboardEvent) => {
@@ -38,7 +40,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
             <h2 className="text-base font-semibold">{title}</h2>
             {description && <p className="muted mt-1 text-xs leading-5">{description}</p>}
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <button className="icon-btn" onClick={onClose} aria-label={t("common.close")}>
             <X size={16} />
           </button>
         </div>

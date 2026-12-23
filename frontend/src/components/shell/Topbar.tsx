@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, Menu, Moon, Search, Settings, Sun, UserRound } from "lucide-react";
+import { LogOut, Menu, Moon, Search, Settings, Sun, UserRound } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { useModules } from "@/lib/modules";
@@ -32,6 +32,7 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
   }, []);
 
   const current = NAV_ITEMS.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+  const currentLabel = pathname.startsWith("/profile/trophies") ? t("trophies.title") : current ? t(current.key) : t("app.name");
 
   async function signOut() {
     setProfileOpen(false);
@@ -58,15 +59,13 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
     <header className="sticky top-0 z-20 border-b backdrop-blur-xl" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--bg) 84%, transparent)" }}>
       <div className="flex items-center gap-3 px-4 py-3 md:px-6">
         <div className="flex flex-1 min-w-0 items-center gap-2.5">
-          <div className="lg:hidden">
-            <button className="icon-btn" onClick={onOpenMenu} aria-label={t("nav.openMenu")}>
-              <Menu size={17} />
-            </button>
-          </div>
+          <button className="icon-btn shrink-0" onClick={onOpenMenu} aria-label={t("nav.openMenu")}>
+            <Menu size={17} />
+          </button>
           <nav className="hidden min-w-0 items-center gap-2 text-[12.5px] lg:flex" aria-label="Breadcrumb">
             <Link href={defaultRoute} className="hidden text-[var(--muted)] transition-colors hover:text-[var(--text)] xl:block">{t("app.name")}</Link>
             <span className="hidden text-[var(--line-strong)] xl:block">/</span>
-            <span className="truncate font-medium">{current ? t(current.key) : t("app.name")}</span>
+            <span className="truncate font-medium">{currentLabel}</span>
           </nav>
         </div>
 
@@ -95,7 +94,6 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
                     {initials(user.profile.display_name || user.username)}
                   </span>
                 )}
-                <ChevronDown size={15} className="text-[var(--muted)] hidden sm:block" />
               </button>
               {profileOpen && (
                 <div className="menu absolute end-0 top-[3rem] w-56">

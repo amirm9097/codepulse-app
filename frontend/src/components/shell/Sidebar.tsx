@@ -7,8 +7,6 @@ import {
   BarChart3,
   BookOpen,
   CalendarClock,
-  ChevronLeft,
-  ChevronRight,
   Goal,
   Layers,
   ListChecks,
@@ -148,23 +146,13 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   );
 }
 
-export function DesktopSidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const { t, dir } = useI18n();
-  const Chevron = dir === "rtl" ? ChevronRight : ChevronLeft;
+export function DesktopSidebar() {
   return (
     <aside
       className="sidebar-bg fixed inset-y-0 start-0 z-30 hidden border-e transition-[width] duration-200 lg:block"
-      style={{ width: collapsed ? 68 : 236 }}
+      style={{ width: 236 }}
     >
-      <NavContent collapsed={collapsed} />
-      <button
-        onClick={onToggle}
-        className="icon-btn absolute top-[68px] -end-3 z-10 h-6 w-6 rounded-full border"
-        style={{ background: "var(--card)", borderColor: "var(--line-strong)" }}
-        aria-label={t(collapsed ? "nav.expand" : "nav.collapse")}
-      >
-        <Chevron size={13} className={collapsed ? "rtl-flip" : ""} />
-      </button>
+      <NavContent collapsed={false} />
     </aside>
   );
 }
@@ -173,7 +161,7 @@ export function MobileSidebar({ open, onClose }: { open: boolean; onClose: () =>
   const { t } = useI18n();
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[60] lg:hidden">
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true">
       <div className="overlay" onClick={onClose} />
       <aside className="mobile-nav absolute inset-y-0 start-0 z-50 w-[270px] shadow-2xl">
         <button className="icon-btn absolute end-3 top-4 z-10" onClick={onClose} aria-label={t("nav.closeMenu")}>

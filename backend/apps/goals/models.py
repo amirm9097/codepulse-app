@@ -22,9 +22,11 @@ class Goal(models.Model):
     title = models.CharField(max_length=180)
     description = models.TextField(blank=True)
     category = models.CharField(max_length=20, choices=Category.choices, default=Category.GENERAL)
+    # Optional topic for Topic mastery goals.
+    topic = models.CharField(max_length=80, blank=True)
     target_value = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
     current_value = models.PositiveIntegerField(default=0)
-    # When true, progress follows the solved total from the Codeforces profile.
+    # When true, progress syncs automatically from Codeforces or local reviews.
     track_solved_total = models.BooleanField(default=False)
     deadline = models.DateField(null=True, blank=True)
     reminder = models.BooleanField(default=False)

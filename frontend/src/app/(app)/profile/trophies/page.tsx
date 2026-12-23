@@ -41,7 +41,7 @@ export default function TrophiesPage() {
 
       <div className="card mt-5 flex flex-wrap items-center gap-3 p-4">
         <Trophy size={18} style={{ color: "var(--accent)" }} />
-        <span className="text-xs font-semibold">{data?.trophies.length ?? 0} {t("leaderboard.trophies")}</span>
+        <span className="text-xs font-semibold">{formatNumber(data?.trophies.length ?? 0, language)} {t("leaderboard.trophies")}</span>
         <Badge tone="green">{formatNumber(data?.points ?? 0, language)} {t("leaderboard.points")}</Badge>
         <Link href="/tournaments" className="btn btn-outline btn-sm ms-auto">{t("tournaments.title")}</Link>
       </div>
@@ -57,8 +57,8 @@ export default function TrophiesPage() {
                 <Badge tone={TONE[trophy.kind]}>{t(`trophies.${trophy.kind}`)}</Badge>
               </div>
               <h2 className="mt-3 text-sm font-semibold">{trophy.tournament_name}</h2>
-              <p className="muted mt-1 text-[11px]">{t("trophies.placement", { place: trophy.placement })} · {formatDate(trophy.awarded_at, language)}</p>
-              <p className="mt-2 text-[11px]" style={{ color: "var(--accent)" }}>{t("trophies.points", { points: trophy.points })}</p>
+              <p className="muted mt-1 text-[11px]">{t("trophies.placement", { place: formatNumber(trophy.placement, language) })} · {formatDate(trophy.awarded_at, language)}</p>
+              <p className="mt-2 text-[11px]" style={{ color: "var(--accent)" }}>{t("trophies.points", { points: formatNumber(trophy.points, language) })}</p>
             </article>
           ))}
         </div>
