@@ -8,7 +8,7 @@ HERE="$ROOT/apps/windows"
 OUT="$ROOT/frontend/public/downloads"
 BUILD="${TMPDIR:-/tmp}/codepulse-win-build"
 WV2_VERSION="1.0.4402.50"
-VERSION="1.1.0"
+VERSION="1.2.0"
 CSC="${CSC:-/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe}"
 
 mkdir -p "$BUILD" "$OUT"
@@ -33,6 +33,8 @@ fi
 BUILD_WIN="$(cygpath -w "$BUILD")"
 HERE_WIN="$(cygpath -w "$HERE")"
 OUT_WIN="$(cygpath -w "$OUT")"
+ROOT_WIN="$(cygpath -w "$ROOT")"
+SHARED_HTML_WIN="$ROOT_WIN\\apps\\shared\\offline.html"
 
 ICON_ARGS=()
 if [ -f "$HERE/icon.ico" ]; then
@@ -40,9 +42,11 @@ if [ -f "$HERE/icon.ico" ]; then
 fi
 
 "$CSC" -nologo -target:winexe -platform:x64 -optimize+ \
-  -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll \
+  -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll \
   -r:"$BUILD_WIN\\Microsoft.Web.WebView2.Core.dll" -r:"$BUILD_WIN\\Microsoft.Web.WebView2.WinForms.dll" \
-  "${ICON_ARGS[@]}" -out:"$BUILD_WIN\\CODEPULSE.exe" "$HERE_WIN\\Program.cs"
+  "${ICON_ARGS[@]}" -win32manifest:"$HERE_WIN\\app.manifest" \
+  -resource:"$HERE_WIN\\icon.ico,icon.ico" -resource:"$SHARED_HTML_WIN,offline.html" \
+  -out:"$BUILD_WIN\\CODEPULSE.exe" "$HERE_WIN\\Program.cs" "$HERE_WIN\\NativeCore.cs"
 
 "$CSC" -nologo -target:winexe -platform:x64 -optimize+ \
   -r:System.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll \

@@ -13,7 +13,7 @@ namespace CodePulseSetup
     static class Program
     {
         public const string AppName = "CODEPULSE";
-        public const string AppVersion = "1.1.0";
+        public const string AppVersion = "1.2.0";
         public const string ExeName = "CODEPULSE.exe";
         public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CODEPULSE";
 
@@ -125,6 +125,15 @@ namespace CodePulseSetup
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 key.SetValue("EstimatedSize", (int)Math.Max(1, bytes / 1024), RegistryValueKind.DWord);
+            }
+            using (RegistryKey protocol = Registry.CurrentUser.CreateSubKey(@"Software\Classes\codepulse"))
+            {
+                protocol.SetValue("", "URL:CODEPULSE Protocol");
+                protocol.SetValue("URL Protocol", "");
+                using (RegistryKey command = protocol.CreateSubKey(@"shell\open\command"))
+                {
+                    command.SetValue("", "\"" + exePath + "\" \"%1\"");
+                }
             }
             Step(progress, "Finishing...", 100, stepDelayMs);
         }

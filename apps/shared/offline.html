@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang='__LANG__' dir='__DIR__'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>CODEPULSE - Offline</title>
+<style>
+:root { color-scheme: dark; --bg:#080b09; --card:#0f1713; --inset:#0b120e; --line:#1d2b23; --text:#e8f3ec; --muted:#8aa094; --accent:#4ade80; --green:#00c878; --soft:#12281b; --warn:#d8a23a; --err:#f16c72; --radius:14px; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --bg:#f7fbf7; --card:#ffffff; --inset:#eef6f0; --line:#d5e5da; --text:#0e1a13; --muted:#5c7467; --accent:#16834c; --green:#00a862; --soft:#e3f4ea; --warn:#9a6b12; --err:#b4232a; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; font-size:14px; line-height:1.55; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 20px 18px 48px; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:space-between; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:-0.01em; }
+.logo { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; background:linear-gradient(140deg, var(--accent), var(--green)); color:#04120a; font-weight:800; font-size:13px; }
+.badge { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--soft); color:var(--accent); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:600; }
+.dot { width:7px; height:7px; border-radius:50%; background:var(--warn); }
+.btn { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; padding:7px 12px; font-size:12px; font-weight:600; cursor:pointer; font-family:inherit; }
+.btn:hover { border-color:var(--accent); }
+.btn-primary { background:var(--accent); color:#04120a; border-color:transparent; }
+.btn-ghost { background:transparent; }
+.sub { color:var(--muted); font-size:12px; margin-top:4px; }
+.notice { margin-top:16px; border:1px solid var(--line); background:var(--soft); border-radius:12px; padding:10px 14px; font-size:12px; color:var(--text); display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+section { margin-top:22px; }
+h2 { font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); font-weight:600; margin:0 0 10px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px; }
+.stat-label { color:var(--muted); font-size:10.5px; }
+.stat-value { font-size:20px; font-weight:700; margin-top:3px; }
+.list { display:flex; flex-direction:column; gap:8px; }
+.row { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:11px 13px; }
+.row-title { font-weight:600; font-size:13px; }
+.muted { color:var(--muted); font-size:11px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
+.chip { background:var(--inset); border:1px solid var(--line); color:var(--muted); font-size:10px; padding:1px 7px; border-radius:998px; }
+textarea { width:100%; min-height:64px; margin-top:8px; background:var(--inset); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-family:inherit; font-size:12px; resize:vertical; }
+.row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.status { font-size:11px; color:var(--accent); }
+.empty { color:var(--muted); font-size:12px; background:var(--inset); border:1px dashed var(--line); border-radius:12px; padding:14px; text-align:center; }
+footer { margin-top:30px; color:var(--muted); font-size:11px; border-top:1px solid var(--line); padding-top:14px; }
+.rtl .row-actions { flex-direction:row-reverse; }
+kbd { border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10px; background:var(--inset); }
+</style>
+</head>
+<body>
+<div class='wrap'>
+  <header>
+    <div class='brand'><span class='logo'>CP</span><span>CODEPULSE</span></div>
+    <div style='display:flex; gap:8px; flex-wrap:wrap; align-items:center'>
+      <span class='badge'><span class='dot'></span><span id='offline-label'>Offline</span></span>
+      <button class='btn btn-primary' id='sync-btn'>Sync now</button>
+      <button class='btn' id='online-btn'>Open online version</button>
+    </div>
+  </header>
+  <p class='sub' id='sync-line'></p>
+  <div class='notice'>
+    <span id='cached-note'></span>
+    <span class='muted' id='queue-line'></span>
+  </div>
+  <main id='content'></main>
+  <footer id='footer'></footer>
+</div>
+<script>
+(function () {
+  'use strict';
+  var LANG = '__LANG__';
+  var VERSION = '__VERSION__';
+  var LAST_SYNC = '__LAST_SYNC__';
+  var DATA = __DATA_JSON__;
+  var QUEUE = __QUEUE_JSON__;
+  var T = {
+    en: {
+      offline: 'Offline', online: 'Online', syncNow: 'Syncing...', syncBtn: 'Sync now', openOnline: 'Open online version',
+      lastSync: 'Last sync: ', never: 'never', cached: 'Cached data from the last sync. This is not live server data.',
+      actionQueue: 'offline action(s) waiting to sync.', dashboard: 'Dashboard', plan: 'Daily plan',
+      daily: 'Daily practice', problems: 'Saved problems and notes', paths: 'Learning paths',
+      prefs: 'Notification preferences', queue: 'Offline actions', save: 'Save offline', saved: 'Saved offline. It will sync when you reconnect.',
+      bookmark: 'Saved problem', bookmarkOn: 'Bookmarked', bookmarkOff: 'Not bookmarked', removeBookmark: 'Remove bookmark',
+      empty: 'Nothing cached yet. Open CODEPULSE while online to fill this page.',
+      footer: 'Features that need the server do not work offline. Your notes and bookmarks stay on this device and sync when internet returns.',
+      noBridge: 'The app bridge is not ready yet. Try again.', syncDone: 'Sync finished.', networkNeeded: 'No internet connection yet. The app will sync when it returns.',
+      savedCount: 'saved', due: 'due', activeGoals: 'active goals', streak: 'day streak', solved: ' solved', attempted: 'attempted', unsolved: 'unsolved', bookmarked: 'bookmarked', week: 'solved this week', rating: 'current rating', maxRating: 'max rating', reviewsDue: 'reviews due',
+      on: 'On', off: 'Off', version: 'App version', overview: 'Overview', pendingNote: 'Note', pendingBookmark: 'Bookmark change'
+    },
+    fa: {
+      offline: 'آفلاین', online: 'آنلاین', syncNow: 'در حال همگام‌سازی...', syncBtn: 'همگام‌سازی الان', openOnline: 'باز کردن نسخهٔ آنلاین',
+      lastSync: 'آخرین همگام‌سازی: ', never: 'هرگز', cached: 'داده‌های ذخیره‌شده از آخرین همگام‌سازی. این دادهٔ زندهٔ سرور نیست.',
+      actionQueue: 'کار آفلاین در انتظار همگام‌سازی.', dashboard: 'داشبورد', plan: 'برنامهٔ روزانه',
+      daily: 'تمرین روزانه', problems: 'مسائل ذخیره‌شده و یادداشت‌ها', paths: 'مسیرهای یادگیری',
+      prefs: 'تنظیمات اعلان', queue: 'کارهای آفلاین', save: 'ذخیرهٔ آفلاین', saved: 'آفلاین ذخیره شد. پس از اتصال همگام می‌شود.',
+      bookmark: 'مسئلهٔ ذخیره‌شده', bookmarkOn: 'نشان‌شده', bookmarkOff: 'نشان‌نشده', removeBookmark: 'برداشتن نشان',
+      empty: 'هنوز چیزی ذخیره نشده. برای پر شدن این صفحه کدپالس را آنلاین باز کن.',
+      footer: 'قابلیت‌هایی که به سرور نیاز دارند آفلاین کار نمی‌کنند. یادداشت‌ها و نشان‌ها روی این دستگاه می‌مانند و پس از اتصال همگام می‌شوند.',
+      noBridge: 'اتصال برنامه آماده نیست. دوباره تلاش کن.', syncDone: 'همگام‌سازی تمام شد.', networkNeeded: 'هنوز اینترنت نیست. برنامه پس از اتصال همگام می‌شود.',
+      savedCount: 'ذخیره‌شده', due: 'سررسید', activeGoals: 'هدف فعال', streak: 'روز پیاپی', solved: 'حل‌شده', attempted: 'تلاش‌شده', unsolved: 'حل‌نشده', bookmarked: 'نشان‌شده', week: 'حل‌شده این هفته', rating: 'ریتینگ فعلی', maxRating: 'بیشترین ریتینگ', reviewsDue: 'مرور سررسید',
+      on: 'روشن', off: 'خاموش', version: 'نسخهٔ برنامه', overview: 'نمای کلی', pendingNote: 'یادداشت', pendingBookmark: 'تغییر نشان'
+    }
+  };
+  var t = T[LANG] || T.en;
+  var DATA = DATA || {};
+  var QUEUE = QUEUE || [];
+  var pendingNotes = {};
+  if (LANG === 'fa') document.documentElement.classList.add('rtl');
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function section(title) {
+    var s = el('section'); s.appendChild(el('h2', '', title)); return s;
+  }
+  function empty(text) { return el('div', 'empty', text); }
+  function call(method, args) {
+    if (window.CodePulseNative && window.CodePulseNative.invoke) return window.CodePulseNative.invoke(method, args || {});
+    if (window.CodePulseHost) {
+      return new Promise(function (resolve) {
+        var id = 'offline-' + Math.random().toString(36).slice(2);
+        window.__cpWait = window.__cpWait || {};
+        window.__cpWait[id] = resolve;
+        window.CodePulseHost.postMessage(JSON.stringify({ id: id, method: method, args: args || {} }));
+      });
+    }
+    return Promise.reject(new Error(t.noBridge));
+  }
+  function num(value) { return typeof value === 'number' && isFinite(value) ? String(value) : null; }
+
+  document.getElementById('offline-label').textContent = t.offline;
+  document.getElementById('cached-note').textContent = t.cached;
+  document.getElementById('sync-btn').textContent = t.syncBtn;
+  document.getElementById('online-btn').textContent = t.openOnline;
+  document.getElementById('sync-line').textContent = t.lastSync + (LAST_SYNC || t.never);
+  document.getElementById('queue-line').textContent = QUEUE.length ? QUEUE.length + ' ' + t.actionQueue : '';
+  document.getElementById('footer').textContent = t.version + ': ' + VERSION + ' · ' + t.footer;
+
+  var content = document.getElementById('content');
+  var overview = DATA.overview || {};
+  var stats = overview.stats || overview;
+  var statsSection = section(t.dashboard);
+  var cards = [
+    [num(stats.solved), t.solved], [num(stats.attempted), t.attempted], [num(stats.unsolved), t.unsolved],
+    [num(stats.bookmarked), t.bookmarked], [num(stats.solved_this_week), t.week], [num(stats.streak), t.streak],
+    [num(stats.current_rating), t.rating], [num(stats.max_rating), t.maxRating],
+    [num(stats.reviews_due), t.reviewsDue], [num(stats.active_goals), t.activeGoals]
+  ].filter(function (row) { return row[0] !== null; });
+  if (cards.length) {
+    var grid = el('div', 'grid');
+    cards.forEach(function (row) {
+      var c = el('div', 'card');
+      c.appendChild(el('div', 'stat-label', row[1]));
+      c.appendChild(el('div', 'stat-value', row[0]));
+      grid.appendChild(c);
+    });
+    statsSection.appendChild(grid);
+  } else {
+    statsSection.appendChild(empty(t.empty));
+  }
+  content.appendChild(statsSection);
+
+  var plan = DATA.plan || {};
+  var planItems = Array.isArray(plan.items) ? plan.items : [];
+  if (planItems.length) {
+    var planSection = section(t.plan);
+    var planList = el('div', 'list');
+    planItems.forEach(function (item) {
+      var row = el('div', 'row');
+      row.appendChild(el('div', 'row-title', item.title || item.name || ''));
+      var meta = [];
+      if (item.platform) meta.push(String(item.platform));
+      if (item.rating) meta.push('Rating ' + item.rating);
+      if (item.reason) meta.push(String(item.reason).replace(/_/g, ' '));
+      if (item.difficulty) meta.push(String(item.difficulty));
+      row.appendChild(el('div', 'muted', meta.join(' · ')));
+      if (Array.isArray(item.topics) && item.topics.length) {
+        var chips = el('div', 'chips');
+        item.topics.forEach(function (topic) { chips.appendChild(el('span', 'chip', topic)); });
+        row.appendChild(chips);
+      }
+      planList.appendChild(row);
+    });
+    planSection.appendChild(planList);
+    content.appendChild(planSection);
+  }
+
+  var daily = DATA.daily || {};
+  var stages = Array.isArray(daily.stages) ? daily.stages : [];
+  if (stages.length) {
+    var dailySection = section(t.daily);
+    if (daily.progress) {
+      dailySection.appendChild(el('p', 'muted', String(daily.progress.required_completed || 0) + ' / ' + String(daily.progress.required_total || 0)));
+    }
+    var dailyList = el('div', 'list');
+    dailyList.style.marginTop = '8px';
+    stages.forEach(function (stage) {
+      var row = el('div', 'row');
+      row.appendChild(el('div', 'row-title', stage.title || ''));
+      row.appendChild(el('div', 'muted', [stage.stage_label, stage.platform, stage.rating ? 'Rating ' + stage.rating : '', stage.status].filter(Boolean).join(' · ')));
+      dailyList.appendChild(row);
+    });
+    dailySection.appendChild(dailyList);
+    content.appendChild(dailySection);
+  }
+
+  var problemsPage = DATA.problems || {};
+  var problems = Array.isArray(problemsPage) ? problemsPage : (Array.isArray(problemsPage.results) ? problemsPage.results : []);
+  var problemOverrides = DATA.problem_overrides || {};
+  problems = problems.map(function (problem) {
+    var override = problemOverrides[String(problem.id)];
+    if (!override) return problem;
+    var merged = {};
+    Object.keys(problem).forEach(function (key) { merged[key] = problem[key]; });
+    Object.keys(override).forEach(function (key) { merged[key] = override[key]; });
+    return merged;
+  });
+  var problemsSection = section(t.problems);
+  if (problems.length) {
+    var problemList = el('div', 'list');
+    problems.forEach(function (problem, index) {
+      var row = el('div', 'row');
+      row.appendChild(el('div', 'row-title', problem.title || ''));
+      var meta = [];
+      if (problem.platform) meta.push(String(problem.platform));
+      if (problem.difficulty) meta.push(String(problem.difficulty));
+      if (problem.rating) meta.push('Rating ' + problem.rating);
+      row.appendChild(el('div', 'muted', meta.join(' · ')));
+      var area = el('textarea');
+      area.value = problem.personal_notes || '';
+      area.setAttribute('aria-label', t.pendingNote);
+      row.appendChild(area);
+      var actions = el('div', 'row-actions');
+      var save = el('button', 'btn btn-primary', t.save);
+      var status = el('span', 'status');
+      save.addEventListener('click', function () {
+        save.disabled = true;
+        call('queueNote', { problemId: problem.id, notes: area.value, baseUpdatedAt: problem.updated_at || '' }).then(function (result) {
+          if (result && result.ok) {
+            problem.personal_notes = area.value;
+            status.textContent = t.saved;
+          } else {
+            status.textContent = (result && result.error) || t.noBridge; save.disabled = false;
+          }
+        }).catch(function (error) { status.textContent = error.message || t.noBridge; save.disabled = false; });
+      });
+      actions.appendChild(save);
+      actions.appendChild(status);
+      row.appendChild(actions);
+      problemList.appendChild(row);
+    });
+    problemsSection.appendChild(problemList);
+  } else {
+    problemsSection.appendChild(empty(t.empty));
+  }
+  content.appendChild(problemsSection);
+
+  var paths = DATA.learning_paths || {};
+  var pathList = Array.isArray(paths) ? paths : (Array.isArray(paths.paths) ? paths.paths : []);
+  var progress = DATA.learning_progress || {};
+  if (progress && progress.title) {
+    var progressSection = section(t.paths);
+    var prow = el('div', 'row');
+    prow.appendChild(el('div', 'row-title', progress.title));
+    prow.appendChild(el('div', 'muted', String(progress.percent || 0) + '% · ' + String(progress.completed || 0) + ' / ' + String(progress.total || 0)));
+    if (Array.isArray(progress.topics)) {
+      var chips = el('div', 'chips');
+      progress.topics.slice(0, 12).forEach(function (topic) { chips.appendChild(el('span', 'chip', (topic.title || '') + ' · ' + (topic.state || ''))); });
+      prow.appendChild(chips);
+    }
+    progressSection.appendChild(prow);
+    content.appendChild(progressSection);
+  } else if (pathList.length) {
+    var pathsSection = section(t.paths);
+    var plist = el('div', 'list');
+    pathList.forEach(function (path) {
+      var prow2 = el('div', 'row');
+      prow2.appendChild(el('div', 'row-title', path.title || ''));
+      prow2.appendChild(el('div', 'muted', String(path.percent || 0) + '% · ' + String(path.completed || 0) + ' / ' + String(path.topic_count || 0)));
+      plist.appendChild(prow2);
+    });
+    pathsSection.appendChild(plist);
+    content.appendChild(pathsSection);
+  }
+
+  var prefs = DATA.prefs || DATA.prefs || null;
+  if (prefs && typeof prefs === 'object') {
+    var prefsSection = section(t.prefs);
+    var pgrid = el('div', 'grid');
+    ['daily', 'learning', 'competition', 'team', 'account', 'achievements', 'in_app'].forEach(function (key) {
+      if (typeof prefs[key] === 'boolean') {
+        var pcard = el('div', 'card');
+        pcard.appendChild(el('div', 'stat-label', key.replace(/_/g, ' ')));
+        pcard.appendChild(el('div', 'stat-value', prefs[key] ? t.on : t.off));
+        pgrid.appendChild(pcard);
+      }
+    });
+    prefsSection.appendChild(pgrid);
+    content.appendChild(prefsSection);
+  }
+
+  if (QUEUE.length) {
+    var queueSection = section(t.queue);
+    var qlist = el('div', 'list');
+    QUEUE.forEach(function (item) {
+      var qrow = el('div', 'row');
+      qrow.appendChild(el('div', 'row-title', item.label || ''));
+      qrow.appendChild(el('div', 'muted', (item.type === 'problem_notes' ? t.pendingNote : t.pendingBookmark)));
+      qlist.appendChild(qrow);
+    });
+    queueSection.appendChild(qlist);
+    content.appendChild(queueSection);
+  }
+
+  var syncBtn = document.getElementById('sync-btn');
+  syncBtn.addEventListener('click', function () {
+    syncBtn.disabled = true;
+    syncBtn.textContent = t.syncNow;
+    function reset() { syncBtn.disabled = false; syncBtn.textContent = t.syncBtn; }
+    call('syncNow', {}).then(function (result) {
+      if (result && result.ok) {
+        var state = result.data || {};
+        if (state.status && state.status.online) {
+          document.getElementById('queue-line').textContent = t.syncDone;
+          location.reload();
+        } else {
+          document.getElementById('queue-line').textContent = t.networkNeeded;
+          reset();
+        }
+      } else {
+        document.getElementById('queue-line').textContent = (result && result.error) || t.noBridge;
+        reset();
+      }
+    }).catch(function (error) { reset(); document.getElementById('queue-line').textContent = error.message || t.noBridge; });
+  });
+  document.getElementById('online-btn').addEventListener('click', function () {
+    call('goOnline', {}).then(function (result) {
+      if (!result || !result.ok) document.getElementById('queue-line').textContent = (result && result.error) || t.networkNeeded;
+    }).catch(function (error) { document.getElementById('queue-line').textContent = error.message || t.noBridge; });
+  });
+})();
+</script>
+</body>
+</html>

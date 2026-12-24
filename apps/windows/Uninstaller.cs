@@ -23,6 +23,11 @@ namespace CodePulseUninstall
                 if (File.Exists(desktop)) File.Delete(desktop);
                 if (File.Exists(startMenu)) File.Delete(startMenu);
                 Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
+                Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\codepulse", false);
+                using (RegistryKey run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                {
+                    if (run != null) run.DeleteValue("CODEPULSE", false);
+                }
                 if (!silent)
                 {
                     MessageBox.Show("CODEPULSE was removed from your computer.", "CODEPULSE", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -74,6 +74,7 @@ from apps.learning.views import (
     TopicActionView,
 )
 from apps.notifications.views import NotificationPreferenceView, NotificationViewSet
+from apps.problems.offline import OfflineSyncView
 from apps.problems.views import ProblemViewSet
 from apps.reviews.views import ReviewViewSet
 
@@ -155,6 +156,7 @@ urlpatterns = [
     path("api/friends/requests/<int:pk>/<str:action>/", FriendRequestActionView.as_view(), name="friend-request-action"),
     path("api/friends/<int:user_id>/", FriendRemoveView.as_view(), name="friend-remove"),
     path("api/notifications/preferences/", NotificationPreferenceView.as_view(), name="notification-preferences"),
+    path("api/offline/sync/", OfflineSyncView.as_view(), name="offline-sync"),
     path("api/public/profile/<str:token>/", PublicProfileView.as_view(), name="public-profile"),
     path("api/search/", SearchView.as_view(), name="search"),
     path("api/health/", HealthView.as_view(), name="health"),

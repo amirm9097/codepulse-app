@@ -26,6 +26,11 @@ rm -rf "$BUILD"
 mkdir -p "$BUILD/classes" "$BUILD/dex" "$BUILD/assets" "$KEYSTORE_DIR" "$OUT"
 # Inert padding so the APK is at least 10 MB.
 python3 -c "import os, sys; open(sys.argv[1], 'wb').write(os.urandom(10800000))" "$BUILD/assets/padding.bin"
+# Offline page shown when the device has no connection (shared template).
+cp "$ROOT/apps/shared/offline.html" "$BUILD/assets/offline.html"
+if [ -d "$HERE/assets" ]; then
+  cp -r "$HERE/assets/." "$BUILD/assets/"
+fi
 
 if [ ! -f "$R8_JAR" ]; then
   curl -fsSL -o "$R8_JAR" "$R8_URL"

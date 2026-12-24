@@ -74,6 +74,28 @@ class Problem(models.Model):
         return self.title
 
 
+class OfflineAction(models.Model):
+    """One offline action already applied for a user.
+
+    The app sends a client-generated UUID with every queued action. A repeated
+    UUID returns the stored result, so a retry never applies the action twice.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="offline_actions")
+    action_id = models.UUIDField()
+    action_type = models.CharField(max_length=40)
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "action_id"], name="unique_offline_action_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.action_type} {self.action_id}"
+
+
 class ProblemAttempt(models.Model):
     class Outcome(models.TextChoices):
         SOLVED = "solved", "Solved"

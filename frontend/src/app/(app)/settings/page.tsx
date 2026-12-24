@@ -18,12 +18,14 @@ import {
   UserRound,
 } from "lucide-react";
 import { NotificationPreferencesCard } from "@/components/settings/NotificationPreferencesCard";
+import { NativeAppSettings } from "@/components/settings/NativeAppSettings";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field } from "@/components/ui/Field";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { Toggle } from "@/components/ui/Toggle";
 import { ApiError, api, downloadExport, logout as clearSession } from "@/lib/api";
+import { hasNativeBridge } from "@/lib/native";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { useModules } from "@/lib/modules";
@@ -34,7 +36,7 @@ import { formatDate } from "@/lib/format";
 import { initials } from "@/lib/utils";
 import type { Integration, Page, Profile, Theme } from "@/lib/types";
 
-const TABS = ["profile", "appearance", "notifications", "privacy", "account", "data"] as const;
+const TABS = ["profile", "appearance", "notifications", "application", "privacy", "account", "data"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function SettingsPage() {
@@ -55,11 +57,20 @@ export default function SettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [origin, setOrigin] = useState("");
+  const [nativeApp, setNativeApp] = useState(false);
   const accounts = useApiResource<Page<Integration>>(isEnabled("integrations") ? "/integrations/?page_size=20" : null);
 
   useEffect(() => {
     if (user) setForm(user.profile);
   }, [user]);
+
+  useEffect(() => {
+    setNativeApp(hasNativeBridge());
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested && (TABS as readonly string[]).includes(requested)) {
+      if (requested !== "application" || hasNativeBridge()) setTab(requested as Tab);
+    }
+  }, []);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -188,7 +199,7 @@ export default function SettingsPage() {
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[200px_1fr]">
         <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label={t("settings.title")}>
-          {TABS.map((value) => (
+          {TABS.filter((value) => value !== "application" || nativeApp).map((value) => (
             <button
               key={value}
               onClick={() => setTab(value)}
@@ -321,6 +332,8 @@ export default function SettingsPage() {
               </div>
             </div>
           )}
+
+          {tab === "application" && nativeApp && <NativeAppSettings />}
 
           {tab === "notifications" && (
             <div>

@@ -7,3 +7,5 @@ Icon=codepulse
 Terminal=false
 Categories=Education;Development;
 StartupNotify=true
+X-GNOME-UsesNotifications=true
+X-GNOME-UsesNotificationsHint=true
