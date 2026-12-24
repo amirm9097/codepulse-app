@@ -302,8 +302,7 @@ public class Updater {
         InputStream input = null;
         FileOutputStream output = null;
         try {
-            File dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if (dir == null) dir = new File(context.getFilesDir(), "updates");
+            File dir = ApkProvider.updatesDir(context);
             if (!dir.exists()) dir.mkdirs();
             String safeVersion = version == null ? "update" : version.replaceAll("[^0-9A-Za-z._-]", "");
             target = new File(dir, "CODEPULSE-" + safeVersion + ".apk");
@@ -516,7 +515,6 @@ public class Updater {
         installDownloaded();
     }
 
-    @SuppressWarnings("deprecation")
     private void launchInstaller(String path) {
         try {
             File file = new File(path);
@@ -529,8 +527,11 @@ public class Updater {
                 changed();
                 return;
             }
+            // Android 7 and newer reject file:// URIs from another app's file
+            // space, so the APK is shared through our read-only provider.
+            Uri apkUri = ApkProvider.uriFor(context, file);
             Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(Uri.fromFile(file), "application/vnd.android.package-archive");
+            intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             context.startActivity(intent);
         } catch (Exception e) {

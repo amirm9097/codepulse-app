@@ -119,6 +119,8 @@ Download `CODEPULSE-android.apk` and open it on the phone. Allow installing apps
 
 Additional features: correct Back navigation, screen rotation without losing the WebView, state restore for process death, deep links `codepulse://dashboard|daily|contests|notifications|settings|problem/...`, `ACTION_SEND` share target, dynamic app shortcuts on Android 7.1+, native share sheet, DownloadManager downloads, external link handling, network change detection, offline page on load failure, status/navigation bar colors matched to CODEPULSE.
 
+The APK supports Android 5.0 (API 21) and newer and targets Android 12 (API 31). Android 15 and newer block installation of apps that target API 23 or lower, so the target stays at 31. Updates are shared with Android's package installer through the read-only content provider `ApkProvider` (Android 7 and newer reject `file://` URIs from another app).
+
 The APK is signed with a local release key in `apps/android/keystore/` (not committed to Git). Keep that folder to sign future updates with the same key.
 
 To rebuild in Ubuntu/WSL with JDK 17, `android-sdk-platform-23` (`android.jar`), `aapt`, `zipalign`, and `apksigner`:
