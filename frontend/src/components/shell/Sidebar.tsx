@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarClock,
+  Download,
   Goal,
   Layers,
   ListChecks,
@@ -44,6 +45,7 @@ export const NAV_ITEMS: { href: string; key: string; icon: typeof Activity; grou
   { href: "/reviews", key: "nav.reviews", icon: ListChecks, group: "insights", module: "reviews" },
   { href: "/groups", key: "nav.groups", icon: Users, group: "insights", module: "groups" },
   { href: "/integrations", key: "nav.integrations", icon: Plug, group: "account", module: "integrations" },
+  { href: "/downloads", key: "nav.downloads", icon: Download, group: "account" },
   { href: "/settings", key: "nav.settings", icon: Settings, group: "account" },
 ];
 

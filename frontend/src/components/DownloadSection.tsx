@@ -74,7 +74,7 @@ export function DownloadSection({ compact = false }: { compact?: boolean }) {
 
   if (compact) {
     return (
-      <section className="mt-8" aria-label={t("download.title")} id="download">
+      <section className="mt-8 first:mt-0" aria-label={t("download.title")} id="download">
         {content}
       </section>
     );

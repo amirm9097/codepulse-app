@@ -57,6 +57,7 @@ const DEFAULT_ROUTES = [
   "/reviews",
   "/groups",
   "/integrations",
+  "/downloads",
   "/settings",
 ];
 

@@ -16,7 +16,6 @@ import {
   Unplug,
   Upload,
 } from "lucide-react";
-import { DownloadSection } from "@/components/DownloadSection";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -315,8 +314,6 @@ export default function IntegrationsPage() {
           </div>
         </section>
       )}
-
-      <DownloadSection compact />
 
       <Modal
         open={Boolean(connectPlatform)}
