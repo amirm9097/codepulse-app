@@ -11,13 +11,13 @@ Installed desktop and mobile apps for Windows, Android, and Linux. They show the
 
 | Platform | File | Size | Needs |
 | --- | --- | --- | --- |
-| Windows (x64) | `CODEPULSE-Setup-1.2.0.exe` | ~10.7 MB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
-| Android | `CODEPULSE-android.apk` | ~10.4 MB | Android 5.0 or newer |
-| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~10.4 MB | GTK 3 and WebKit2GTK 4.1 |
+| Windows (x64) | `CODEPULSE-Setup-1.2.0.exe` | ~415 KB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
+| Android | `CODEPULSE-android.apk` | ~65 KB | Android 5.0 or newer |
+| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~65 KB | GTK 3 and WebKit2GTK 4.1 |
 
 The built files are in `frontend/public/downloads/` and are served by the website at `/downloads/...`. The site shows only one file per platform.
 
-Each package has about 10 MB of inert padding data to keep the package size at 10 MB or more. The padding has no function and the apps do not read it. The build scripts make it with random bytes, so it does not compress away.
+The packages contain only the application files. Earlier builds added inert padding to make each package larger than 10 MB; the build scripts no longer do this, so package sizes follow the real file sizes.
 
 ## Shared code and files
 

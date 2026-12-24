@@ -16,9 +16,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-Setup-1.2.0.exe",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.0.exe",
-      "size": 11224576,
+      "size": 424448,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "14229c3a764ef7edb203daf508b662918e1425098674e752407c4d575c8de1e0",
+      "sha256": "f3961b41c55591570d2149ca5ba54864390f01a906519756ac6c14436b040902",
       "mandatory": false
     },
     {
@@ -26,9 +26,9 @@
       "architecture": "universal",
       "file_name": "CODEPULSE-android.apk",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
-      "size": 10867303,
+      "size": 66087,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "34fc96cf1f38691e7af591526286c6b869885189287c1e97be9c6e3a8f7eb299",
+      "sha256": "199c08906f215bd9b5100bcb72d576e4372118189c3f2c08d3d87fdb2c4956e0",
       "mandatory": false
     },
     {
@@ -36,9 +36,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-linux-x64.deb",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
-      "size": 10866304,
+      "size": 66000,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "a35f14517f92db6743ecc16adf198577c86a00049f3e712606cb0607f890bc44",
+      "sha256": "41496783c9a565206e466ae1229d9074d8620e9140ffabc31a4f9476a9941329",
       "mandatory": false
     }
   ]

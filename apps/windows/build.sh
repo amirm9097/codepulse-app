@@ -58,16 +58,10 @@ for name in CODEPULSE.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2
     "$BUILD/$name" "$BUILD/$name.gz"
 done
 
-# Inert padding so the installer is at least 10 MB.
-rm -f "$BUILD/padding.dat"
-python -c "import os, sys; open(sys.argv[1], 'wb').write(os.urandom(10800000))" "$BUILD/padding.dat"
-
 RES_ARGS=()
 for name in CODEPULSE.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.WinForms.dll WebView2Loader.dll uninstall.exe; do
   RES_ARGS+=("-resource:$BUILD_WIN\\$name.gz,$name.gz")
 done
-RES_ARGS+=("-resource:$BUILD_WIN\\padding.dat,padding.dat")
-
 rm -f "$OUT"/CODEPULSE-Setup-*.exe
 SETUP_WIN="$OUT_WIN\\CODEPULSE-Setup-$VERSION.exe"
 "$CSC" -nologo -target:winexe -platform:x64 -optimize+ \

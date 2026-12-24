@@ -638,7 +638,7 @@ namespace CodePulse
 
         private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (loadingOfflinePage) return;
+            if (loadingOfflinePage || showingOfflinePage) return;
             if (e.IsSuccess)
             {
                 showingOfflinePage = false;
@@ -836,7 +836,16 @@ namespace CodePulse
             }
             string stamp;
             lock (cache.Sync) stamp = cache.LastSync;
-            string when = stamp.Length > 0 ? DateTimeOffset.Parse(stamp, System.Globalization.CultureInfo.InvariantCulture).ToLocalTime().ToString("yyyy-MM-dd HH:mm") : L("never", "هرگز");
+            string when = L("never", "هرگز");
+            if (!string.IsNullOrEmpty(stamp))
+            {
+                DateTimeOffset parsed;
+                if (DateTimeOffset.TryParse(stamp, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out parsed))
+                {
+                    when = parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
             string prefix = offlineByNetwork ? L("You are offline.", "آفلاین هستید.") : L("Cannot reach CODEPULSE.", "به کدپالس نمی‌رسیم.");
             offlineLabel.Text = prefix + " " + L("Last sync", "آخرین همگام‌سازی") + ": " + when;
             offlineSyncButton.Enabled = HasNetwork();
@@ -868,6 +877,8 @@ namespace CodePulse
             if (!coreReady) return;
             try
             {
+                // Keep loadingOfflinePage set: the NavigationCompleted handler must ignore
+                // the offline document, and only a real navigation clears the flag.
                 loadingOfflinePage = true;
                 string html = OfflinePage.BuildHtml(cache, queue, settings.LastLanguage, Program.AppVersion);
                 web.CoreWebView2.NavigateToString(html);
@@ -875,9 +886,6 @@ namespace CodePulse
                 UpdateOfflineBar();
             }
             catch
-            {
-            }
-            finally
             {
                 loadingOfflinePage = false;
             }
@@ -1150,7 +1158,7 @@ namespace CodePulse
                             ? L("Required update " + info.Latest + " is available - click here to install", "به‌روزرسانی الزامی " + info.Latest + " موجود است - برای نصب کلیک کن")
                             : L("New CODEPULSE version " + info.Latest + " is available - click here for details", "نسخهٔ جدید کدپالس " + info.Latest + " موجود است - برای جزئیات کلیک کن");
                         if (info.Mandatory) ShowUpdateDialog();
-                        else if (!manual && WindowState == FormWindowState.Minimized || !Visible)
+                        else if (!manual && (WindowState == FormWindowState.Minimized || !Visible))
                         {
                             ShowBalloon(L("Update available", "به‌روزرسانی موجود است"), "CODEPULSE " + info.Latest, "", ShowUpdateDialog);
                         }
