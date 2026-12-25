@@ -258,16 +258,32 @@ public class Notifier {
                     long start = NativeStore.parseIso(startRaw);
                     if (start < 0) continue;
                     long until = start - now;
-                    if (until <= 0 || until > 20L * 60L * 1000L) continue;
+                    if (until <= 0 || until > 24L * 60L * 60L * 1000L) continue;
+                    // Windows: one day, three hours, then the existing twenty minutes.
+                    int window = until <= 20L * 60L * 1000L ? 2
+                            : until <= 3L * 60L * 60L * 1000L ? 1
+                            : 0;
                     int id = contest.optInt("id", 0);
                     String key = "contest:" + id + ":" + startRaw;
-                    if (!store.seenHas("contest_keys", key)) {
-                        store.seenAdd("contest_keys", key, 200);
-                        int minutes = (int) Math.max(1, until / 60000L);
-                        notifyRoute("/contests", 300 + (Math.abs(key.hashCode()) % 10000),
-                                "Contest starting soon",
-                                contest.optString("name", "Contest") + " starts in " + minutes + " minutes.",
-                                CHANNEL_REMINDERS);
+                    String windowKey = key + (window == 0 ? ":1d" : window == 1 ? ":3h" : "");
+                    if (!store.seenHas("contest_keys", windowKey)) {
+                        store.seenAdd("contest_keys", windowKey, 300);
+                        String title;
+                        String message;
+                        if (window == 2) {
+                            int minutes = (int) Math.max(1, until / 60000L);
+                            title = "Contest starting soon";
+                            message = contest.optString("name", "Contest") + " starts in " + minutes + " minutes.";
+                        } else if (window == 1) {
+                            int hours = (int) Math.max(1, Math.round(until / 3600000.0));
+                            title = "Contest reminder";
+                            message = contest.optString("name", "Contest") + " starts in about " + hours + (hours == 1 ? " hour." : " hours.");
+                        } else {
+                            title = "Contest reminder";
+                            message = contest.optString("name", "Contest") + " starts in about 1 day.";
+                        }
+                        notifyRoute("/contests", 300 + (Math.abs(windowKey.hashCode()) % 10000),
+                                title, message, CHANNEL_REMINDERS);
                     }
                 }
             }

@@ -144,16 +144,36 @@ static void on_poll_result(App *app, const char *raw, gpointer data)
             if (start == NULL) continue;
             gint64 until = g_date_time_difference(start, now);
             g_date_time_unref(start);
-            if (until <= 0 || until > 20 * 60 * G_TIME_SPAN_SECOND) continue;
+            if (until <= 0 || until > G_TIME_SPAN_DAY) continue;
+            /* One reminder per contest poll: one day, three hours, then twenty minutes. */
+            int window = until <= 20 * 60 * G_TIME_SPAN_SECOND ? 2
+                : until <= 3 * 60 * 60 * G_TIME_SPAN_SECOND ? 1
+                : 0;
             int id = j_int(contest, "id", 0);
-            char *key = g_strdup_printf("contest:%d:%s", id, start_raw);
+            char *key = g_strdup_printf("contest:%d:%s%s", id, start_raw,
+                window == 0 ? ":1d" : window == 1 ? ":3h" : "");
             if (!settings_seen_has(app, "contest_keys", key)) {
-                settings_seen_add(app, "contest_keys", key, 200);
-                int minutes = (int)(until / (60 * G_TIME_SPAN_SECOND));
-                if (minutes < 1) minutes = 1;
-                char *message = g_strdup_printf("%s %s %d %s", j_str(contest, "name", "Contest"),
-                    L(app, "starts in", "شروع می‌شود در"), minutes, L(app, "minutes.", "دقیقه."));
-                app_notify(app, L(app, "Contest starting soon", "مسابقه به‌زودی شروع می‌شود"), message, "/contests");
+                settings_seen_add(app, "contest_keys", key, 300);
+                char *message;
+                const char *title;
+                if (window == 2) {
+                    int minutes = (int)(until / (60 * G_TIME_SPAN_SECOND));
+                    if (minutes < 1) minutes = 1;
+                    title = L(app, "Contest starting soon", "مسابقه به‌زودی شروع می‌شود");
+                    message = g_strdup_printf("%s %s %d %s", j_str(contest, "name", "Contest"),
+                        L(app, "starts in", "شروع می‌شود در"), minutes, L(app, "minutes.", "دقیقه."));
+                } else if (window == 1) {
+                    int hours = (int)((until + 30 * 60 * G_TIME_SPAN_SECOND) / (60 * 60 * G_TIME_SPAN_SECOND));
+                    if (hours < 1) hours = 1;
+                    title = L(app, "Contest reminder", "یادآوری مسابقه");
+                    message = g_strdup_printf("%s %s %d %s", j_str(contest, "name", "Contest"),
+                        L(app, "starts in about", "حدود"), hours, L(app, "hours.", "ساعت دیگر شروع می‌شود."));
+                } else {
+                    title = L(app, "Contest reminder", "یادآوری مسابقه");
+                    message = g_strdup_printf("%s %s", j_str(contest, "name", "Contest"),
+                        L(app, "starts in about 1 day.", "حدود ۱ روز دیگر شروع می‌شود."));
+                }
+                app_notify(app, title, message, "/contests");
                 g_free(message);
             }
             g_free(key);

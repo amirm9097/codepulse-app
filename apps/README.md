@@ -54,7 +54,7 @@ The apps poll the existing notification endpoints with the user's signed-in web 
 
 - Unread notifications are shown once per notification ID; the first poll records a baseline and does not replay old items.
 - `in_app`, category flags, and quiet hours from the server preferences are respected, together with the local notification settings.
-- Contest reminders fire up to 20 minutes before a contest starts.
+- Contest reminders fire about 1 day, 3 hours, and 20 minutes before a contest starts. Each reminder fires once per contest and threshold.
 - A local daily practice reminder fires once per day at the chosen time (also while offline).
 - Clicking a notification opens the matching page inside the app.
 - An expired session shows one "Session expired" notification that opens the login page; API errors do not create fake notifications.

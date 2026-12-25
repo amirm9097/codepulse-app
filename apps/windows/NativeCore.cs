@@ -962,17 +962,41 @@ namespace CodePulse
                                     DateTime? start = ParseUtc(Json.Str(contest, "start_at"));
                                     if (start == null) continue;
                                     TimeSpan until = start.Value - nowUtc;
-                                    if (until <= TimeSpan.Zero || until > TimeSpan.FromMinutes(20)) continue;
+                                    if (until <= TimeSpan.Zero || until > TimeSpan.FromDays(1)) continue;
+                                    // Only one reminder per contest poll: the nearest pending window.
+                                    // Windows: one day, three hours, then the existing twenty minutes.
+                                    int window = until <= TimeSpan.FromMinutes(20) ? 2
+                                        : until <= TimeSpan.FromHours(3) ? 1
+                                        : 0;
                                     int id = Json.Int(contest, "id", 0);
                                     string key = "contest:" + id.ToString(CultureInfo.InvariantCulture) + ":" + start.Value.ToString("o");
-                                    if (settings.SeenContestKeys.Contains(key)) continue;
-                                    settings.SeenContestKeys.Add(key);
-                                    if (settings.SeenContestKeys.Count > 200) settings.SeenContestKeys.RemoveAt(0);
+                                    string windowKey = key + (window == 0 ? ":1d" : window == 1 ? ":3h" : "");
+                                    if (settings.SeenContestKeys.Contains(windowKey)) continue;
+                                    settings.SeenContestKeys.Add(windowKey);
+                                    if (settings.SeenContestKeys.Count > 300) settings.SeenContestKeys.RemoveAt(0);
+                                    string title;
+                                    string message;
+                                    if (window == 2)
+                                    {
+                                        title = "Contest starting soon";
+                                        message = Json.Str(contest, "name") + " starts in " + Math.Max(1, (int)Math.Round(until.TotalMinutes)) + " minutes.";
+                                    }
+                                    else if (window == 1)
+                                    {
+                                        int hours = Math.Max(1, (int)Math.Round(until.TotalHours));
+                                        title = "Contest reminder";
+                                        message = Json.Str(contest, "name") + " starts in about " + hours.ToString(CultureInfo.InvariantCulture) + (hours == 1 ? " hour." : " hours.");
+                                    }
+                                    else
+                                    {
+                                        title = "Contest reminder";
+                                        message = Json.Str(contest, "name") + " starts in about 1 day.";
+                                    }
                                     pendingNotifications.Add(new NativeNotification
                                     {
-                                        Title = "Contest starting soon",
-                                        Message = Json.Str(contest, "name") + " starts in " + Math.Max(1, (int)Math.Round(until.TotalMinutes)) + " minutes.",
-                                        Kind = "contest", Route = "/contests", Tag = "codepulse-contest-" + id.ToString(CultureInfo.InvariantCulture)
+                                        Title = title,
+                                        Message = message,
+                                        Kind = "contest", Route = "/contests", Tag = "codepulse-contest-" + id.ToString(CultureInfo.InvariantCulture) + "-" + window.ToString(CultureInfo.InvariantCulture)
                                     });
                                 }
                             }

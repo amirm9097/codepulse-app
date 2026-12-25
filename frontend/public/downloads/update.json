@@ -3,7 +3,7 @@
   "latest_version": "1.2.1",
   "min_supported_version": "1.0.0",
   "release_date": "2026-12-25",
-  "release_notes": "Rebuild Windows, Linux, and Android packages and verify the release.",
+  "release_notes": "Add 1-day and 3-hour reminders for upcoming contests in the Windows, Android, and Linux apps.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -16,9 +16,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-Setup-1.2.1.exe",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.1.exe",
-      "size": 424448,
+      "size": 424960,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "0624f8bd43276a6f0725c4e155c8bb0175994b53e3a1119f4183a41ab469431b",
+      "sha256": "79cf0cb8644facf94ea5279ca745679f090cff36bbcdd0948a739d32828eb685",
       "mandatory": false
     },
     {
@@ -28,7 +28,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
       "size": 66087,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "9e962f8458f9fd37de392155e4cdcea928dd1747cb1a610682f51ac8e7342d85",
+      "sha256": "33d4a2a90bcceafaf9d8c1be684c5135e40195b5ce495161e8d2971b9a85d129",
       "mandatory": false
     },
     {
@@ -36,9 +36,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-linux-x64.deb",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
-      "size": 66030,
+      "size": 66394,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "b0f6dbaf9559dcfe9e587462df38571a3720efd069c749763b029a2d804f4e1a",
+      "sha256": "1b28f64d11dbe5c744fc58b004ed073f4c5372e774f405e970be5da20d4a64e8",
       "mandatory": false
     }
   ]
