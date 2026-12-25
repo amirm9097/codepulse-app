@@ -2,8 +2,8 @@
   "version": "1.2.1",
   "latest_version": "1.2.1",
   "min_supported_version": "1.0.0",
-  "release_date": "2026-12-24",
-  "release_notes": "Native notifications, automatic updates, offline mode, tray and quick actions, and the Application settings tab. This build adds a working Open online retry, correct Linux update dialog colors, and smaller packages without padding.",
+  "release_date": "2026-12-25",
+  "release_notes": "Rebuild Windows, Linux, and Android packages and verify the release.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -18,7 +18,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.1.exe",
       "size": 424448,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "3338e472e1edd6e3e2439bf9f588fea128e0963f110458bf033e8e9deebaf0bc",
+      "sha256": "0624f8bd43276a6f0725c4e155c8bb0175994b53e3a1119f4183a41ab469431b",
       "mandatory": false
     },
     {
@@ -28,7 +28,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
       "size": 66087,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "59668cc17a32379e7f330e499b1189542d8ab9adaece078d82c47d21ea726fea",
+      "sha256": "9e962f8458f9fd37de392155e4cdcea928dd1747cb1a610682f51ac8e7342d85",
       "mandatory": false
     },
     {
@@ -36,9 +36,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-linux-x64.deb",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
-      "size": 66018,
+      "size": 66030,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "63529c22295357c95036bf3ba4212f1aca490d26dfb80a3c7f362987658a2342",
+      "sha256": "b0f6dbaf9559dcfe9e587462df38571a3720efd069c749763b029a2d804f4e1a",
       "mandatory": false
     }
   ]
