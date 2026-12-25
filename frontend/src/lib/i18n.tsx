@@ -1064,7 +1064,7 @@ export const en: Record<string, string> = {
   "download.exe": "Download installer",
   "download.apk": "Download APK",
   "download.deb": "Download .deb",
-  "download.hint": "Version 1.2.0. Native notifications, offline mode, tray shortcuts, and secure updates are built in. The apps still load the online CODEPULSE site, so live features need an internet connection.",
+  "download.hint": "Version 1.2.1. Native notifications, offline mode, tray shortcuts, and secure updates are built in. The apps still load the online CODEPULSE site, so live features need an internet connection.",
 };
 
 export const fa: Record<string, string> = {
@@ -2125,7 +2125,7 @@ export const fa: Record<string, string> = {
   "download.exe": "دانلود نصب‌کننده",
   "download.apk": "دانلود APK",
   "download.deb": "دانلود .deb",
-  "download.hint": "نسخهٔ ۱.۲.۰. اعلان بومی، حالت آفلاین، میان‌برهای سینی سیستم و به‌روزرسانی امن در برنامه هست. برنامه‌ها سایت آنلاین کدپالس را باز می‌کنند، پس قابلیت‌های زنده به اینترنت نیاز دارند.",
+  "download.hint": "نسخهٔ ۱.۲.۱. اعلان بومی، حالت آفلاین، میان‌برهای سینی سیستم و به‌روزرسانی امن در برنامه هست. برنامه‌ها سایت آنلاین کدپالس را باز می‌کنند، پس قابلیت‌های زنده به اینترنت نیاز دارند.",
 };
 
 const dictionaries: Record<Language, Record<string, string>> = { en, fa };

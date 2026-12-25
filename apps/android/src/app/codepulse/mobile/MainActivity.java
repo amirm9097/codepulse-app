@@ -60,7 +60,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private Updater updater;
     private SyncManager sync;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private String version = "1.2.0";
+    private String version = "1.2.1";
     private String siteRoot;
     private String startUrl;
     private String apiBase;
@@ -288,10 +288,9 @@ public class MainActivity extends Activity implements SyncManager.Host {
         onlineBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!networkAvailable) {
-                    Toast.makeText(MainActivity.this, "No internet connection yet. The app will sync when it returns.", Toast.LENGTH_LONG).show();
-                    return;
-                }
+                // The user asked to go online. Try the real page even if the system
+                // still reports no network; a failed load falls back to the offline page.
+                networkAvailable = true;
                 offlineByFailure = false;
                 navigateTo(siteRoot + "/");
             }
@@ -883,10 +882,8 @@ public class MainActivity extends Activity implements SyncManager.Host {
                 shareApp();
                 respondOk(id, buildState());
             } else if ("goOnline".equals(method)) {
-                if (!networkAvailable) {
-                    respondError(id, "No internet connection yet. The app will sync when it returns.");
-                    return;
-                }
+                // Trust the user's request and let the page load decide.
+                networkAvailable = true;
                 offlineByFailure = false;
                 navigateTo(siteRoot + "/");
                 respondOk(id, buildState());

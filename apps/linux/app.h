@@ -7,7 +7,7 @@
 #include <gio/gio.h>
 #include "json.h"
 
-#define CP_VERSION "1.2.0"
+#define CP_VERSION "1.2.1"
 #define CP_DEFAULT_URL "https://codepulse-app-ten.vercel.app"
 #define CP_DEFAULT_API "https://codepulse-api.vercel.app/api"
 

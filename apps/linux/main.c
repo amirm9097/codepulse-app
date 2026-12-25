@@ -363,6 +363,10 @@ static void on_offline_open(GtkButton *button, gpointer data)
 {
     (void)button;
     App *app = data;
+    // The user asked to go online. Try the real page even if the network monitor
+    // still reports offline; the load result decides and falls back on failure.
+    app->network_available = TRUE;
+    app->offline_by_failure = FALSE;
     navigate_to(app, app->site_root);
 }
 
@@ -649,7 +653,10 @@ int main(int argc, char **argv)
         "#section-heading { font-weight: 700; }\n"
         "textview, textview text { background-color: #0f1713; color: #e8f3ec; }\n"
         "entry { background-color: #0b120e; color: #e8f3ec; border-color: #1d2b23; }\n"
-        "#primary-button { background-color: #00c878; color: #04120a; border-color: #00c878; }\n",
+        "dialog button, messagedialog button { background-color: #1b3a29; background-image: none; color: #4ade80; border: 1px solid #2d5a40; box-shadow: none; text-shadow: none; }\n"
+        "dialog button:hover, messagedialog button:hover { background-color: #244d36; }\n"
+        "#primary-button { background-color: #00c878; background-image: none; box-shadow: none; text-shadow: none; color: #04120a; border: 1px solid #00c878; }\n"
+        "#primary-button:hover { background-color: #00e08a; }\n",
         -1, NULL);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(css);

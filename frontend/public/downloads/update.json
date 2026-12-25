@@ -1,9 +1,9 @@
 {
-  "version": "1.2.0",
-  "latest_version": "1.2.0",
+  "version": "1.2.1",
+  "latest_version": "1.2.1",
   "min_supported_version": "1.0.0",
   "release_date": "2026-12-24",
-  "release_notes": "Native notifications, secure automatic updates, offline mode with sync, tray and quick actions, and the Application settings tab.",
+  "release_notes": "Native notifications, automatic updates, offline mode, tray and quick actions, and the Application settings tab. This build adds a working Open online retry, correct Linux update dialog colors, and smaller packages without padding.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -14,11 +14,11 @@
     {
       "platform": "windows",
       "architecture": "x64",
-      "file_name": "CODEPULSE-Setup-1.2.0.exe",
-      "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.0.exe",
+      "file_name": "CODEPULSE-Setup-1.2.1.exe",
+      "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.1.exe",
       "size": 424448,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "f3961b41c55591570d2149ca5ba54864390f01a906519756ac6c14436b040902",
+      "sha256": "3338e472e1edd6e3e2439bf9f588fea128e0963f110458bf033e8e9deebaf0bc",
       "mandatory": false
     },
     {
@@ -28,7 +28,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
       "size": 66087,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "199c08906f215bd9b5100bcb72d576e4372118189c3f2c08d3d87fdb2c4956e0",
+      "sha256": "59668cc17a32379e7f330e499b1189542d8ab9adaece078d82c47d21ea726fea",
       "mandatory": false
     },
     {
@@ -36,9 +36,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-linux-x64.deb",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
-      "size": 66000,
+      "size": 66018,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "41496783c9a565206e466ae1229d9074d8620e9140ffabc31a4f9476a9941329",
+      "sha256": "63529c22295357c95036bf3ba4212f1aca490d26dfb80a3c7f362987658a2342",
       "mandatory": false
     }
   ]

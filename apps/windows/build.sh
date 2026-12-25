@@ -8,7 +8,7 @@ HERE="$ROOT/apps/windows"
 OUT="$ROOT/frontend/public/downloads"
 BUILD="${TMPDIR:-/tmp}/codepulse-win-build"
 WV2_VERSION="1.0.4402.50"
-VERSION="1.2.0"
+VERSION="1.2.1"
 CSC="${CSC:-/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe}"
 
 mkdir -p "$BUILD" "$OUT"

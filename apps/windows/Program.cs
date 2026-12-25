@@ -18,7 +18,7 @@ namespace CodePulse
     {
         public const string DefaultUrl = "https://codepulse-app-ten.vercel.app";
         public const string DefaultApiBase = "https://codepulse-api.vercel.app/api";
-        public const string AppVersion = "1.2.0";
+        public const string AppVersion = "1.2.1";
         public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunValue = "CODEPULSE";
 
@@ -365,7 +365,11 @@ namespace CodePulse
             offlineLabel.Padding = new Padding(12, 0, 0, 0);
             offlineLabel.Text = "";
             ConfigureBarButton(offlineOpenButton, "Open online", 96);
-            offlineOpenButton.Click += delegate { NavigateTo(siteRoot + "/"); };
+            offlineOpenButton.Click += delegate
+            {
+                offlineByNetwork = false;
+                NavigateTo(siteRoot + "/", true);
+            };
             ConfigureBarButton(offlineSyncButton, "Sync now", 84);
             offlineSyncButton.Click += delegate { StartSync(); };
             offlineBar.Controls.Add(offlineLabel);
@@ -891,7 +895,7 @@ namespace CodePulse
             }
         }
 
-        private void NavigateTo(string routeOrUrl)
+        private void NavigateTo(string routeOrUrl, bool force = false)
         {
             if (!coreReady) return;
             string target = routeOrUrl;
@@ -899,7 +903,7 @@ namespace CodePulse
             {
                 target = siteRoot + (target.StartsWith("/") ? target : "/" + target);
             }
-            if (!HasNetwork() && settings.OfflineSync && cache.HasData)
+            if (!force && !HasNetwork() && settings.OfflineSync && cache.HasData)
             {
                 ShowOfflinePage();
                 return;
@@ -1365,13 +1369,10 @@ namespace CodePulse
                         Respond(id, true, new Dictionary<string, object> { { "queued", true }, { "pending", queue.Count } }, null);
                         return;
                     case "goOnline":
-                        if (!HasNetwork())
-                        {
-                            Respond(id, false, null, "No internet connection yet. The app will sync when it returns.");
-                            return;
-                        }
+                        // Trust the user's request and let the page load decide.
+                        offlineByNetwork = false;
                         offlineByFailure = false;
-                        NavigateTo(siteRoot + "/");
+                        NavigateTo(siteRoot + "/", true);
                         Respond(id, true, new Dictionary<string, object> { { "navigating", true } }, null);
                         return;
                     case "shortcut":

@@ -11,7 +11,7 @@ Installed desktop and mobile apps for Windows, Android, and Linux. They show the
 
 | Platform | File | Size | Needs |
 | --- | --- | --- | --- |
-| Windows (x64) | `CODEPULSE-Setup-1.2.0.exe` | ~415 KB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
+| Windows (x64) | `CODEPULSE-Setup-1.2.1.exe` | ~415 KB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
 | Android | `CODEPULSE-android.apk` | ~65 KB | Android 5.0 or newer |
 | Linux (x64) | `CODEPULSE-linux-x64.deb` | ~65 KB | GTK 3 and WebKit2GTK 4.1 |
 
@@ -96,7 +96,7 @@ When the connection returns, the app syncs automatically, removes applied/duplic
 
 ## Windows
 
-1. Download `CODEPULSE-Setup-1.2.0.exe` from the website.
+1. Download `CODEPULSE-Setup-1.2.1.exe` from the website.
 2. Run the installer. It installs CODEPULSE for the current user in `%LOCALAPPDATA%\Programs\CODEPULSE` by default, adds a Start Menu shortcut, and adds an entry in Apps and features.
 3. Use `Browse...` to choose another install folder. Use `Create a desktop shortcut` to add or skip the Desktop shortcut.
 4. The installer shows a progress bar and takes a few seconds to install. Then press `Finish`.
@@ -111,7 +111,7 @@ bash apps/windows/build.sh
 
 `Installer.cs` is the installer (it embeds the compressed app files, `uninstall.exe`, `NativeCore.cs`, `offline.html`, and the icon). `Uninstaller.cs` removes the shortcuts, the registry entries, the URL protocol, the startup value, and the install folder.
 
-For a silent install test: `CODEPULSE-Setup-1.2.0.exe --silent --dir=C:\path`.
+For a silent install test: `CODEPULSE-Setup-1.2.1.exe --silent --dir=C:\path`.
 
 ## Android
 
@@ -154,11 +154,14 @@ bash apps/linux/build.sh
 3. Run the manifest generator:
 
 ```bash
-python apps/make-manifest.py --version 1.2.0 --notes "Release notes text"
+python apps/make-manifest.py --version 1.2.1 --notes "Release notes text"
 ```
 
 It writes `frontend/public/downloads/update.json` and `version.txt` with the real file sizes and SHA-256 values. Commit those files with the installers.
 4. Update `download.windowsSize`/`download.androidSize`/`download.linuxSize` and `download.hint` in `frontend/src/lib/i18n.tsx` if the sizes or version text changed.
+5. Run `python apps/verify_release.py` to check the manifest, file sizes, SHA-256, URLs, and that no padding file or stale installer is present.
+
+Runtime validation results for release 1.2.1 are in [`docs/runtime-validation.md`](../docs/runtime-validation.md).
 
 ## Changing the site address
 
