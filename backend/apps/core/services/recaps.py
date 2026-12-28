@@ -125,9 +125,16 @@ def _rating_change(user, start, end):
     )
     if not rows:
         return {"change": None, "start": None, "end": None, "contests": 0}
+    # The first contest of a period starts from the last rating before the period.
+    previous = (
+        RatingHistory.objects.filter(user=user, recorded_at__lt=start)
+        .order_by("-recorded_at")
+        .first()
+    )
+    start_rating = previous.rating if previous else rows[0].rating
     return {
-        "change": rows[-1].rating - rows[0].rating,
-        "start": rows[0].rating,
+        "change": rows[-1].rating - start_rating,
+        "start": start_rating,
         "end": rows[-1].rating,
         "contests": len(rows),
     }

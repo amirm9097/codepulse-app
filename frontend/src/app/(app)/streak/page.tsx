@@ -100,7 +100,7 @@ export default function StreakPage() {
           </div>
           <p className="stat-value mt-2.5 text-2xl">
             {formatNumber(data.current_streak, language)}{" "}
-            <span className="text-xs font-normal text-[var(--muted)]">{t("streak.days")}</span>
+            <span className="text-xs font-normal text-[var(--muted)]">{data.current_streak === 1 ? t("streak.day") : t("streak.days")}</span>
           </p>
         </article>
         <article className="card p-4">
@@ -110,7 +110,7 @@ export default function StreakPage() {
           </div>
           <p className="stat-value mt-2.5 text-2xl">
             {formatNumber(data.longest_streak, language)}{" "}
-            <span className="text-xs font-normal text-[var(--muted)]">{t("streak.days")}</span>
+            <span className="text-xs font-normal text-[var(--muted)]">{data.longest_streak === 1 ? t("streak.day") : t("streak.days")}</span>
           </p>
         </article>
         <article className="card p-4">
@@ -128,7 +128,7 @@ export default function StreakPage() {
       <section className="card mt-5 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="section-title">{t("streak.title")}</h2>
+            <h2 className="section-title">{t("streak.gridTitle")}</h2>
             <p className="muted mt-1 text-[11px]">
               {t("streak.freezeHint", { days: formatNumber(data.freeze_window_days, language), count: formatNumber(data.freezes_left, language) })}
             </p>

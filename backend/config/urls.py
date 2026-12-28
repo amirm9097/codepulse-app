@@ -54,6 +54,10 @@ from apps.core.views import (
     RecapView,
     SearchView,
     SiteModulesView,
+    StreakFreezeView,
+    StreakView,
+    WeakTopicsView,
+    WeeklySummaryView,
 )
 from apps.daily.views import DailyStageActionView, DailyView
 from apps.friends.views import (
@@ -105,6 +109,10 @@ urlpatterns = [
     path("api/overview/", OverviewView.as_view(), name="overview"),
     path("api/plan/", DailyPlanView.as_view(), name="daily-plan"),
     path("api/analytics/", AnalyticsView.as_view(), name="analytics"),
+    path("api/analytics/weak-topics/", WeakTopicsView.as_view(), name="analytics-weak-topics"),
+    path("api/analytics/streak/", StreakView.as_view(), name="analytics-streak"),
+    path("api/analytics/streak/freeze/", StreakFreezeView.as_view(), name="analytics-streak-freeze"),
+    path("api/analytics/weekly-summary/", WeeklySummaryView.as_view(), name="analytics-weekly-summary"),
     path("api/recaps/", RecapView.as_view(), name="recaps"),
     path("api/recaps/history/", RecapHistoryView.as_view(), name="recap-history"),
     path("api/recaps/card.png", RecapCardView.as_view(), name="recap-card"),

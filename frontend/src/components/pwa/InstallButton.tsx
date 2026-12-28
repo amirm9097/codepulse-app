@@ -9,6 +9,8 @@ type InstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: string }>;
 };
 
+type InstallPromptWindow = Window & { __codepulseInstallPrompt?: InstallPromptEvent | null };
+
 export function InstallButton() {
   const { t } = useI18n();
   const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
@@ -16,19 +18,34 @@ export function InstallButton() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const host = window as InstallPromptWindow;
     if (window.matchMedia("(display-mode: standalone)").matches) setInstalled(true);
+    // The inline script in layout.tsx can catch the event before this component mounts.
+    const takeStoredPrompt = () => {
+      const stored = host.__codepulseInstallPrompt;
+      if (stored) {
+        host.__codepulseInstallPrompt = null;
+        setDeferred(stored);
+      }
+    };
     const onPrompt = (event: Event) => {
       event.preventDefault();
+      host.__codepulseInstallPrompt = null;
       setDeferred(event as InstallPromptEvent);
     };
+    const onReady = () => takeStoredPrompt();
     const onInstalled = () => {
+      host.__codepulseInstallPrompt = null;
       setInstalled(true);
       setDeferred(null);
     };
+    takeStoredPrompt();
     window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("codepulse:install-ready", onReady);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
       window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("codepulse:install-ready", onReady);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
@@ -45,6 +62,7 @@ export function InstallButton() {
 
   return (
     <button
+      type="button"
       className="icon-btn h-10 w-10"
       onClick={() => void install()}
       aria-label={t("pwa.install")}

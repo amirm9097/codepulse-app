@@ -38,11 +38,23 @@ const themeScript = `
 })();
 `;
 
+// Capture the install prompt before React hydrates so the install button never misses it.
+const installScript = `
+(function(){
+  window.addEventListener('beforeinstallprompt', function(event){
+    event.preventDefault();
+    window.__codepulseInstallPrompt = event;
+    window.dispatchEvent(new Event('codepulse:install-ready'));
+  });
+})();
+`;
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" dir="ltr" data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: installScript }} />
       </head>
       <body>
         <Providers>{children}</Providers>

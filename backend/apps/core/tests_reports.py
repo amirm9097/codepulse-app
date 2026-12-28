@@ -179,5 +179,20 @@ class WeeklySummaryTests(TestCase):
         self.assertEqual(goals["Solve 10 problems"]["week_delta"], 3)
         self.assertEqual(goals["Solve 10 problems"]["current_value"], 0)
 
+    def test_rating_change_counts_from_the_last_rating_before_the_week(self):
+        start_day = week_start(timezone.localdate())
+        start = timezone.make_aware(datetime.combine(start_day, time.min))
+        RatingHistory.objects.create(
+            user=self.user, platform="codeforces", rating=1300, recorded_at=start - timedelta(hours=1)
+        )
+        RatingHistory.objects.create(
+            user=self.user, platform="codeforces", rating=1450, recorded_at=start + timedelta(hours=1)
+        )
+        response = self.client.get("/api/analytics/weekly-summary/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["rating"]["start"], 1300)
+        self.assertEqual(response.data["rating"]["end"], 1450)
+        self.assertEqual(response.data["rating"]["change"], 150)
+
     def test_requires_authentication(self):
         self.assertEqual(APIClient().get("/api/analytics/weekly-summary/").status_code, 401)

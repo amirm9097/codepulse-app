@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { formatClock, formatDuration, formatNumber } from "@/lib/format";
+import { formatClock, formatDuration } from "@/lib/format";
 
 const STORAGE_KEY = "codepulse_virtual_contest_v1";
 const PRESETS = [60, 120, 150, 180];
@@ -98,7 +98,7 @@ export default function VirtualContestPage() {
   const totalMs = timer.minutes * 60_000;
   const remainingMs = timer.status === "idle" ? totalMs : timer.remainingMs;
   const elapsedPercent = Math.min(100, Math.max(0, 100 - (remainingMs / totalMs) * 100));
-  const editable = timer.status === "idle";
+  const editable = timer.status === "idle" || timer.status === "finished";
 
   function start() {
     setTimer((prev) => {
@@ -125,7 +125,11 @@ export default function VirtualContestPage() {
 
   function setMinutes(minutes: number) {
     const clean = Math.min(600, Math.max(5, Math.round(minutes)));
-    setTimer((prev) => ({ ...prev, minutes: clean, remainingMs: clean * 60_000 }));
+    setTimer((prev) =>
+      prev.status === "finished"
+        ? { ...prev, status: "idle", endsAt: null, minutes: clean, remainingMs: clean * 60_000 }
+        : { ...prev, minutes: clean, remainingMs: clean * 60_000 },
+    );
   }
 
   const statusLabel = timer.status === "running"
@@ -133,7 +137,7 @@ export default function VirtualContestPage() {
     : timer.status === "paused"
       ? t("virtual.paused")
       : timer.status === "finished"
-        ? t("virtual.timeUp")
+        ? t("virtual.finished")
         : t("virtual.ready");
 
   return (
@@ -155,7 +159,7 @@ export default function VirtualContestPage() {
             <Timer size={22} />
           </span>
           <p className="max-w-full truncate text-sm font-medium text-[var(--text2)]">
-            {timer.name.trim() || t("virtual.title")}
+            {timer.name.trim() || t("virtual.untitled")}
           </p>
           <p className="font-mono text-5xl font-semibold tabular-nums tracking-tight sm:text-6xl" aria-live="off">
             {formatClock(remainingMs, language)}
@@ -233,7 +237,6 @@ export default function VirtualContestPage() {
                 disabled={!editable}
               />
               <span className="muted text-xs">{t("virtual.minutes")}</span>
-              <span className="muted ms-auto text-[10px]">{formatNumber(timer.minutes, language)} {t("virtual.minutes")}</span>
             </div>
           </div>
         </div>
