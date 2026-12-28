@@ -64,6 +64,13 @@ Platform transport:
 - Linux: `org.freedesktop.Notifications` over D-Bus (`Notify` with a `default` action and `ActionInvoked` handling). If no notification service is available, the app shows an in-app notice bar instead.
 - Android: notification channels via reflection where available (Android 8+), runtime `POST_NOTIFICATIONS` request on Android 13+, notification actions and deep links. A minimum SDK of 21 is kept.
 
+## Smart reminders and background notifications
+
+- The notifications API creates smart reminders at most once per day: due reviews, a streak at risk after 18:00 local time when no problem was solved today, and a weak topic with open problems and no solved problem in the last 7 days. User preferences and quiet hours are respected. Each reminder is a normal notification with a link to `/reviews`, `/streak`, or `/weak-topics`.
+- Windows: **Settings > Application > Keep running in background** keeps CODEPULSE in the tray when the window is minimized or closed. Notification polling continues every 15 seconds, so contest reminders and smart reminders still appear. The tray **Exit** item stops the app.
+- Android: **Settings > Application > Keep running in background** starts a foreground service with a small persistent notification and keeps the notification poll active while the app is hidden. It needs notification permission. If the app is force-stopped or Android destroys it, polling stops until the app is opened again.
+- Linux has tray behavior but no separate background notification toggle.
+
 ## Automatic updater
 
 The manifest `/downloads/update.json` contains `version`, `latest_version`, `min_supported_version`, `release_date`, `release_notes`, `mandatory`, `platforms`, and `packages[]` with `platform`, `architecture`, `file_name`, `download_url`, `size`, `mime_type`, `sha256`, and `mandatory`.

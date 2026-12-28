@@ -176,3 +176,15 @@ Sync bug cause: the Codeforces `user.status` API returns ACM SGU problems withou
 | Release artifacts | Rebuilt all three packages; `make-manifest.py` regenerated `update.json`/`version.txt`; `python apps/verify_release.py` returns `OK: release 1.2.1 verified`. Sizes: Windows 11,534,336 B (`351ea586e350...`), Android 16,777,216 B (`0f9ad1310071...`), Linux 8,388,608 B (`66c8aaadc68d...`). Version stays 1.2.1; Android signing key unchanged. |
 
 Notes: no software was installed and no network settings were changed. The Android R8 jar (`r8-9.6.3.jar`) was downloaded to the temporary build folder only because the WSL mirror connection failed during the first build attempt. The apps load the deployed website, so the removed virtual page and the new pages appear in the apps after the website is deployed; no deployment was done in this work.
+
+## 12. Background notifications and smart reminders (2026-12-28)
+
+| Change | Observed result |
+| --- | --- |
+| Smart reminders in the notifications API | `apps.notifications.smart.generate_smart_reminders` creates at most one daily reminder for due reviews, an at-risk streak after 18:00 local time, and a weak topic idle for 7 days. `GET /api/notifications/` calls it with a 5-minute cache guard; user preferences and quiet hours apply. `manage.py test apps.notifications`: 9 tests OK (5 new). |
+| Windows background option | Added `backgroundNotifications` to Windows settings and the Application settings page. When enabled, minimizing or closing hides CODEPULSE to the tray and the existing 15-second notification poll keeps running; tray Exit still stops it. Build: `bash apps/windows/build.sh` exit 0. Runtime background behavior: NOT TESTED (the user's installed instance was not disturbed). |
+| Android background option | Added `BackgroundService` (foreground service with a persistent status notification), `FOREGROUND_SERVICE` permission, and `backgroundNotifications` in Application settings. When enabled, Android skips `WebView.onPause()` so the page notification poll stays active in the background; the service stops when the activity is destroyed or the option is turned off. Build: APK rebuilt, v1/v2/v3 signatures verified, signer unchanged; manifest and `classes.dex` contain the service and setting. Device/emulator runtime: NOT TESTED (no adb, emulator, or device). |
+| Frontend checks | `npm run typecheck` exit 0, `npm run lint` exit 0, `npm test` 35 tests passed, production build exit 0. English and Persian labels added for the new option. |
+| Release files | Windows and Android packages rebuilt; manifest regenerated and `python apps/verify_release.py` returns `OK: release 1.2.1 verified`. Linux package is unchanged from section 11. Version stays 1.2.1. |
+
+Limitations: Windows must stay running (tray) for background polling; tray Exit stops notifications. Android needs notification permission and a visible foreground-service notification; if Android force-stops the app or destroys its activity, polling stops until the app is opened again. Smart reminders are generated when the notifications list is fetched, so they arrive on the next poll of the website or an app.

@@ -3,7 +3,7 @@
   "latest_version": "1.2.1",
   "min_supported_version": "1.0.0",
   "release_date": "2026-12-28",
-  "release_notes": "Removed the virtual contest. Added weak topics, streak calendar, and weekly summary to the native offline cache of the Windows, Linux, and Android apps.",
+  "release_notes": "Added background notifications for Android and Windows and daily smart reminders for reviews, streaks, and weak topics.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -18,7 +18,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.1.exe",
       "size": 11534336,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "351ea586e350f18ad959c63ad0a04b36de1166dd10c7a1b9bdba75682ec47cf7",
+      "sha256": "29269fe9b65013f59b87c9d3640e994092e14bd0281ed40307fd58e20cfd4596",
       "mandatory": false
     },
     {
@@ -28,7 +28,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
       "size": 16777216,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "0f9ad131007169ee14f18120704afd725bb51ab189a6c560d4718cd30ee95922",
+      "sha256": "09fcc38167eafc3514518791dc1fc138953bf6c93a2d7fe03984a6e2e77ba031",
       "mandatory": false
     },
     {

@@ -20,6 +20,7 @@ export type NativeSettings = {
   dailyReminderTime: string;
   autoUpdateChecks: boolean;
   offlineSync: boolean;
+  backgroundNotifications: boolean;
   startupOnLogin: boolean;
   minimizeToTray: boolean;
   closeToTray: boolean;

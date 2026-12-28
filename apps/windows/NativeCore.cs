@@ -182,6 +182,7 @@ namespace CodePulse
         public string DailyReminderTime = "19:00";
         public bool AutoUpdateChecks = true;
         public bool OfflineSync = true;
+        public bool BackgroundNotifications = false;
         public bool StartupOnLogin = false;
         public bool MinimizeToTray = true;
         public bool CloseToTray = true;
@@ -212,6 +213,7 @@ namespace CodePulse
                 if (IsValidTime(time)) settings.DailyReminderTime = time;
                 settings.AutoUpdateChecks = Json.Bool(dict, "autoUpdateChecks", true);
                 settings.OfflineSync = Json.Bool(dict, "offlineSync", true);
+                settings.BackgroundNotifications = Json.Bool(dict, "backgroundNotifications", false);
                 settings.StartupOnLogin = Json.Bool(dict, "startupOnLogin", false);
                 settings.MinimizeToTray = Json.Bool(dict, "minimizeToTray", true);
                 settings.CloseToTray = Json.Bool(dict, "closeToTray", true);
@@ -277,6 +279,7 @@ namespace CodePulse
                         { "dailyReminderTime", DailyReminderTime },
                         { "autoUpdateChecks", AutoUpdateChecks },
                         { "offlineSync", OfflineSync },
+                        { "backgroundNotifications", BackgroundNotifications },
                         { "startupOnLogin", StartupOnLogin },
                         { "minimizeToTray", MinimizeToTray },
                         { "closeToTray", CloseToTray },
@@ -316,6 +319,7 @@ namespace CodePulse
                         break;
                     case "autoUpdateChecks": AutoUpdateChecks = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "offlineSync": OfflineSync = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
+                    case "backgroundNotifications": BackgroundNotifications = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "startupOnLogin": StartupOnLogin = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "minimizeToTray": MinimizeToTray = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "closeToTray": CloseToTray = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
@@ -338,6 +342,7 @@ namespace CodePulse
                     { "dailyReminderTime", DailyReminderTime },
                     { "autoUpdateChecks", AutoUpdateChecks },
                     { "offlineSync", OfflineSync },
+                    { "backgroundNotifications", BackgroundNotifications },
                     { "startupOnLogin", StartupOnLogin },
                     { "minimizeToTray", MinimizeToTray },
                     { "closeToTray", CloseToTray }

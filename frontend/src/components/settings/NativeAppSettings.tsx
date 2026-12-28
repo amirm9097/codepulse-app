@@ -147,6 +147,12 @@ export function NativeAppSettings() {
         <h2 className="section-title flex items-center gap-2"><Bell size={15} /> {t("appSettings.notifications")}</h2>
         <div className="mt-2">
           {toggleRow("notifications", t("appSettings.notifications"), t("appSettings.notificationsSub"))}
+          {(platform === "android" || platform === "windows") &&
+            toggleRow(
+              "backgroundNotifications",
+              t("appSettings.background"),
+              platform === "android" ? t("appSettings.backgroundAndroidSub") : t("appSettings.backgroundWindowsSub"),
+            )}
           {toggleRow("contestReminders", t("appSettings.contestReminders"), t("appSettings.contestRemindersSub"))}
           {toggleRow("dailyReminders", t("appSettings.dailyReminders"), t("appSettings.dailyRemindersSub"))}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b py-4" style={{ borderColor: "var(--line)" }}>

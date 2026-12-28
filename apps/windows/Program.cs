@@ -1000,7 +1000,7 @@ namespace CodePulse
 
         private void OnResize(object sender, EventArgs e)
         {
-            if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && tray != null)
+            if (WindowState == FormWindowState.Minimized && (settings.MinimizeToTray || settings.BackgroundNotifications) && tray != null)
             {
                 HideToTray();
             }
@@ -1008,7 +1008,7 @@ namespace CodePulse
 
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
-            if (!exiting && e.CloseReason == CloseReason.UserClosing && settings.CloseToTray && tray != null)
+            if (!exiting && e.CloseReason == CloseReason.UserClosing && (settings.CloseToTray || settings.BackgroundNotifications) && tray != null)
             {
                 e.Cancel = true;
                 HideToTray();

@@ -85,6 +85,7 @@ public class NativeStore {
         if ("dailyReminders".equals(bridgeKey)) return "daily_reminders";
         if ("autoUpdateChecks".equals(bridgeKey)) return "auto_update";
         if ("offlineSync".equals(bridgeKey)) return "offline_sync";
+        if ("backgroundNotifications".equals(bridgeKey)) return "background_notifications";
         return null;
     }
 

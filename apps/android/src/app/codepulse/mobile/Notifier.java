@@ -21,6 +21,7 @@ public class Notifier {
     public static final String CHANNEL_REMINDERS = "codepulse_reminders";
     public static final String CHANNEL_UPDATES = "codepulse_updates";
     public static final String CHANNEL_SYNC = "codepulse_sync";
+    public static final String CHANNEL_BACKGROUND = "codepulse_background";
     public static final int UPDATE_NOTIFICATION_ID = 9901;
 
     private final Context context;
@@ -44,10 +45,12 @@ public class Notifier {
             Object reminders = makeChannel(channelClass, CHANNEL_REMINDERS, "CODEPULSE reminders", "Contest starting and daily practice reminders", 3);
             Object updates = makeChannel(channelClass, CHANNEL_UPDATES, "CODEPULSE updates", "Update checks and download progress", 2);
             Object sync = makeChannel(channelClass, CHANNEL_SYNC, "CODEPULSE sync", "Offline synchronization messages", 2);
+            Object background = makeChannel(channelClass, CHANNEL_BACKGROUND, "CODEPULSE background", "Background notification status", 2);
             createChannel.invoke(manager, alerts);
             createChannel.invoke(manager, reminders);
             createChannel.invoke(manager, updates);
             createChannel.invoke(manager, sync);
+            createChannel.invoke(manager, background);
         } catch (Exception e) {
             // Channels are optional on older releases; notifications still work.
         }
@@ -153,6 +156,36 @@ public class Notifier {
         } catch (Exception e) {
             // Never crash the app because a notification failed.
         }
+    }
+
+    /** Persistent notification that keeps the process alive for background polling. */
+    public Notification backgroundNotification() {
+        Notification.Builder builder = new Notification.Builder(context);
+        builder.setSmallIcon(context.getApplicationInfo().icon);
+        builder.setContentTitle("CODEPULSE notifications are active");
+        builder.setContentText("Contest and smart reminders can arrive while the app is hidden.");
+        builder.setOngoing(true);
+        builder.setAutoCancel(false);
+        builder.setColor(0xFF00C878);
+        builder.setPriority(Notification.PRIORITY_LOW);
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.setAction(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse("codepulse://settings"));
+        intent.putExtra("codepulse_route", "/settings?tab=application");
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pending = PendingIntent.getActivity(
+                context, BackgroundService.NOTIFICATION_ID, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        builder.setContentIntent(pending);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                Method setChannelId = Notification.Builder.class.getMethod("setChannelId", String.class);
+                setChannelId.invoke(builder, CHANNEL_BACKGROUND);
+            } catch (Exception ignored) {
+                // Channel is optional.
+            }
+        }
+        return builder.build();
     }
 
     public void notifyUpdateProgress(int percent, String text) {

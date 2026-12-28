@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from rest_framework import mixins, permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -6,6 +7,7 @@ from rest_framework.views import APIView
 from .models import Notification
 from .serializers import NotificationPreferenceSerializer, NotificationSerializer
 from .services import preferences_for
+from .smart import generate_smart_reminders
 
 
 class NotificationViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
@@ -16,6 +18,14 @@ class NotificationViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, views
 
     def get_queryset(self):
         return Notification.objects.filter(user=self.request.user)
+
+    def list(self, request, *args, **kwargs):
+        # Create today's smart reminders before returning the list. The cache
+        # limits this work when the page or an app polls often.
+        cache_key = f"smart-reminders:{request.user.pk}"
+        if cache.add(cache_key, 1, 300):
+            generate_smart_reminders(request.user)
+        return super().list(request, *args, **kwargs)
 
     @action(detail=False, methods=["get"])
     def unread_count(self, request):

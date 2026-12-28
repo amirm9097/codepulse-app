@@ -158,6 +158,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
         buildUi();
         setupWebView();
         buildShortcuts();
+        syncBackgroundService();
 
         networkAvailable = computeOnline();
         lastSiteUrl = store.getString("last_site_url", "");
@@ -820,6 +821,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
             settings.put("dailyReminderTime", store.getString("daily_reminder_time", "19:00"));
             settings.put("autoUpdateChecks", store.getBool("auto_update", true));
             settings.put("offlineSync", store.getBool("offline_sync", true));
+            settings.put("backgroundNotifications", store.getBool("background_notifications", false));
             settings.put("startupOnLogin", false);
             settings.put("minimizeToTray", false);
             settings.put("closeToTray", false);
@@ -880,6 +882,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
                     }
                     store.setBool(storageKey, (Boolean) value);
                 }
+                syncBackgroundService();
                 respondOk(id, buildState());
             } else if ("checkUpdate".equals(method)) {
                 updater.check(true, new Runnable() {
@@ -1010,16 +1013,36 @@ public class MainActivity extends Activity implements SyncManager.Host {
     @Override
     protected void onPause() {
         if (web != null) {
-            web.onPause();
+            // With background notifications on, keep the page bridge active so
+            // the notification poll can continue while the app is hidden.
+            if (!store.getBool("background_notifications", false)) web.onPause();
             String url = web.getUrl();
             if (url != null && isInternal(url)) store.setString("last_site_url", url);
         }
         super.onPause();
     }
 
+    private void syncBackgroundService() {
+        if (store == null) return;
+        boolean wanted = store.getBool("background_notifications", false)
+                && store.getBool("notifications", true);
+        try {
+            Intent intent = new Intent(this, BackgroundService.class);
+            if (wanted) startService(intent);
+            else stopService(intent);
+        } catch (Exception ignored) {
+            // The app still works when Android refuses the background service.
+        }
+    }
+
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        try {
+            stopService(new Intent(this, BackgroundService.class));
+        } catch (Exception ignored) {
+            // Ignore a service that is already stopped.
+        }
         if (receiverRegistered) {
             try {
                 unregisterReceiver(networkReceiver);
