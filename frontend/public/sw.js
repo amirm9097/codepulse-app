@@ -1,4 +1,4 @@
-const CACHE_NAME = "codepulse-shell-v2";
+const CACHE_NAME = "codepulse-shell-v3";
 const PRECACHE_ROUTES = [
   "/",
   "/login",
@@ -8,6 +8,9 @@ const PRECACHE_ROUTES = [
   "/problems",
   "/contests",
   "/analytics",
+  "/weak-topics",
+  "/streak",
+  "/virtual",
   "/goals",
   "/reviews",
   "/learning",
@@ -23,7 +26,14 @@ const PRECACHE_ROUTES = [
   "/recaps",
   "/profile/trophies",
 ];
-const PRECACHE_ASSETS = ["/logo.svg"];
+const PRECACHE_ASSETS = [
+  "/logo.svg",
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+  "/apple-touch-icon.png",
+];
 
 async function cacheRoute(cache, url) {
   try {

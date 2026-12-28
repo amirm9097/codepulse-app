@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ActivityChart, Heatmap, RatingChart, RatingDistribution, TopicBars } from "@/components/lazyCharts";
 import { DailyPlanCard } from "@/components/dashboard/DailyPlanCard";
+import { WeeklySummaryCard } from "@/components/dashboard/WeeklySummaryCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useApiResource } from "@/lib/useApi";
@@ -138,6 +139,8 @@ export default function DashboardPage() {
       </section>
 
       {isEnabled("daily") && <DailyPlanCard />}
+
+      {isEnabled("analytics") && <WeeklySummaryCard />}
 
       {(data.solved_by_rating.length > 0 || data.unrated_solved > 0) && (
         <section className="card mt-5 p-5">

@@ -200,10 +200,13 @@ def _personal_records(user):
             user=user, status=Problem.Status.SOLVED, solved_at__isnull=False
         ).values_list("solved_at", flat=True)
     ]
+    from apps.core.models import StreakFreeze
+
+    frozen_dates = list(StreakFreeze.objects.filter(user=user).values_list("date", flat=True))
     return {
         "best_rating": best_rating,
         "best_contests_rank": best_rank,
-        "longest_streak_days": _streak(sorted(solved_dates, reverse=True)),
+        "longest_streak_days": _streak(sorted(set(solved_dates) | set(frozen_dates), reverse=True)),
         "total_solved": len(solved_dates),
     }
 

@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.http import HttpResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -12,6 +14,12 @@ from .services.analytics import analytics, overview
 from .services.plan import daily_plan
 from .services.recap_cards import render_recap_card
 from .services.recaps import build_recap, recap_history
+from .services.reports import (
+    freeze_streak_day,
+    streak_calendar,
+    weak_topics,
+    weekly_summary,
+)
 
 
 class OverviewView(APIView):
@@ -33,6 +41,42 @@ class DailyPlanView(APIView):
 
     def get(self, request):
         return Response(daily_plan(request.user))
+
+
+class WeakTopicsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(weak_topics(request.user))
+
+
+class StreakView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(streak_calendar(request.user))
+
+
+class StreakFreezeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw = request.data.get("date")
+        try:
+            day = date.fromisoformat(str(raw)) if raw else None
+            if day is None:
+                raise ValueError("Use a date like 2026-12-28.")
+            freeze_streak_day(request.user, day)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(streak_calendar(request.user))
+
+
+class WeeklySummaryView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(weekly_summary(request.user))
 
 
 class RecapView(APIView):

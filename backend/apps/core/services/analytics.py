@@ -70,6 +70,17 @@ def _local_dates(times):
     return [timezone.localtime(value).date() for value in times]
 
 
+def streak_dates(user, solved_times=None):
+    """Solved days plus frozen days, used for streak calculations."""
+    if solved_times is None:
+        solved_times = _solved_times(user)
+    dates = set(_local_dates(solved_times))
+    from ..models import StreakFreeze
+
+    dates.update(StreakFreeze.objects.filter(user=user).values_list("date", flat=True))
+    return list(dates)
+
+
 def _this_week_count(solved_times):
     start = week_start(timezone.localdate())
     return sum(
@@ -94,7 +105,7 @@ def user_headline_stats(user, solved_times=None):
         "current_rating": latest.rating if latest else None,
         "rating_platform": latest.platform if latest else None,
         "max_rating": best.rating if best else None,
-        "streak": current_streak(_local_dates(solved_times)),
+        "streak": current_streak(streak_dates(user, solved_times)),
     }
 
 
@@ -238,6 +249,11 @@ def team_headline_stats(user_ids):
         latest_rating[row["user_id"]] = row["rating"]
         current_max = max_rating.get(row["user_id"])
         max_rating[row["user_id"]] = row["rating"] if current_max is None else max(current_max, row["rating"])
+    from ..models import StreakFreeze
+
+    frozen = defaultdict(list)
+    for user_id, day in StreakFreeze.objects.filter(user_id__in=ids).values_list("user_id", "date"):
+        frozen[user_id].append(day)
     result = {}
     for user_id in ids:
         user_times = times.get(user_id, [])
@@ -245,7 +261,7 @@ def team_headline_stats(user_ids):
             "solved": solved_counts.get(user_id, 0),
             "profile_solved": profile_solved.get(user_id),
             "solved_this_week": _this_week_count(user_times),
-            "streak": current_streak(_local_dates(user_times)),
+            "streak": current_streak(_local_dates(user_times) + frozen.get(user_id, [])),
             "current_rating": latest_rating.get(user_id),
             "max_rating": max_rating.get(user_id),
         }
@@ -397,7 +413,7 @@ def overview(user):
             "needs_review": totals["needs_review"],
             "bookmarked": totals["bookmarked"],
             "solved_this_week": _this_week_count(solved_times),
-            "streak": current_streak(_local_dates(solved_times)),
+            "streak": current_streak(streak_dates(user, solved_times)),
             "current_rating": latest_rating["rating"] if latest_rating else None,
             "rating_platform": latest_rating["platform"] if latest_rating else None,
             "max_rating": max_rating,

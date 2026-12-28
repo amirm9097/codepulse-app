@@ -695,3 +695,84 @@ export type SearchResults = {
   goals: { id: number; title: string; status: string }[];
   contests: { id: number; title: string; start_at: string }[];
 };
+
+export type WeakTopicProblem = {
+  id: number;
+  title: string;
+  url: string;
+  difficulty: Difficulty;
+  rating: number | null;
+  status: ProblemStatus;
+  platform: string;
+};
+
+export type WeakTopic = {
+  topic: string;
+  total: number;
+  solved: number;
+  attempted: number;
+  unsolved: number;
+  rate: number;
+  open: number;
+  practice_url: string;
+  problems: WeakTopicProblem[];
+};
+
+export type WeakTopicsReport = {
+  generated_at: string;
+  total_topics: number;
+  weak_topics: WeakTopic[];
+};
+
+export type StreakDay = {
+  date: string;
+  count: number;
+  frozen: boolean;
+  active: boolean;
+  future: boolean;
+  freezeable: boolean;
+};
+
+export type StreakCalendar = {
+  generated_at: string;
+  today: string;
+  week_start: string;
+  weeks: number;
+  current_streak: number;
+  longest_streak: number;
+  freezes_left: number;
+  max_freezes: number;
+  freeze_limit_days: number;
+  freeze_window_days: number;
+  days: StreakDay[];
+  can_freeze: string[];
+};
+
+export type WeeklySummary = {
+  generated_at: string;
+  label: string;
+  start: string;
+  end: string;
+  solved: number;
+  previous_solved: number;
+  change: number;
+  attempted: number;
+  failed_attempts: number;
+  acceptance: number | null;
+  acceptance_change: number | null;
+  active_days: number;
+  rating: { change: number | null; start: number | null; end: number | null; contests: number };
+  contests: { count: number; best_rank: number | null };
+  strongest_topics: { topic: string; count: number }[];
+  goals: {
+    id: number;
+    title: string;
+    category: string;
+    current_value: number;
+    target_value: number;
+    progress_percent: number;
+    week_delta: number;
+    deadline: string | null;
+  }[];
+  has_data: boolean;
+};

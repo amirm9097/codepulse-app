@@ -12,6 +12,7 @@ import { initials } from "@/lib/utils";
 import { NAV_ITEMS } from "./Sidebar";
 import { NotificationCenter } from "./NotificationCenter";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { InstallButton } from "@/components/pwa/InstallButton";
 
 export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; onOpenPalette: () => void }) {
   const pathname = usePathname();
@@ -79,6 +80,7 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
         <div className="hidden max-w-2xl flex-1 justify-center lg:flex lg:flex-[1.6]">{searchBar}</div>
 
         <div className="flex flex-1 items-center justify-end gap-1.5 sm:gap-2">
+          <InstallButton />
           <LanguageSwitcher compact />
           <button className="icon-btn h-10 w-10" onClick={toggle} aria-label={t("theme.toggle")}>
             {resolved === "dark" ? <Sun size={18} /> : <Moon size={18} />}

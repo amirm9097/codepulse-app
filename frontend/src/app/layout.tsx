@@ -7,7 +7,14 @@ import { Providers } from "@/components/providers";
 export const metadata: Metadata = {
   title: "CODEPULSE — Competitive Programming Intelligence",
   description: "Understand your progress. Master every problem. Track problems, contests, goals, reviews, and analytics.",
-  icons: { icon: "/logo.svg", shortcut: "/logo.svg", apple: "/logo.svg" },
+  applicationName: "CODEPULSE",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "CODEPULSE", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [{ url: "/logo.svg", type: "image/svg+xml" }, { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    shortcut: "/logo.svg",
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
