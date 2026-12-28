@@ -113,9 +113,15 @@ def sync_account(account):
         # It is stored in the database, so this is cheap after the first fetch.
         catalog = fetch_problem_catalog() if has_budget() else {}
         mapped = map_submissions(submissions, catalog)
-        contest_solved = Counter(item["contest_id"] for item in mapped)
+        # Problems outside a contest (ACM SGU) have no contest id and are not
+        # part of any rated contest breakdown.
+        contest_solved = Counter(
+            item["contest_id"] for item in mapped if item["contest_id"] is not None
+        )
         contest_mapped = defaultdict(list)
         for item in mapped:
+            if item["contest_id"] is None:
+                continue
             contest_mapped[item["contest_id"]].append(item)
         # Fetch metadata before opening the write transaction so no database
         # locks are held during the network call.

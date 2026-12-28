@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 type ToastKind = "success" | "error" | "info";
 type ToastItem = { id: number; kind: ToastKind; message: string };
@@ -15,6 +16,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 let counter = 0;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<ToastItem[]>([]);
 
   const remove = useCallback((id: number) => {
@@ -42,7 +44,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {item.kind === "error" && <XCircle size={17} className="mt-0.5 shrink-0" style={{ color: "var(--error)" }} />}
             {item.kind === "info" && <Info size={17} className="mt-0.5 shrink-0" style={{ color: "var(--accent)" }} />}
             <p className="flex-1 leading-5">{item.message}</p>
-            <button className="muted hover:text-[var(--text)]" onClick={() => remove(item.id)} aria-label="Close notification">
+            <button className="muted hover:text-[var(--text)]" onClick={() => remove(item.id)} aria-label={t("common.close")}>
               <X size={15} />
             </button>
           </div>

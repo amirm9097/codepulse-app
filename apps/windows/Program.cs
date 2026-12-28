@@ -258,6 +258,11 @@ namespace CodePulse
         private readonly Button offlineOpenButton = new Button();
         private readonly Panel updateBar = new Panel();
         private readonly LinkLabel updateLink = new LinkLabel();
+        private readonly FlowLayoutPanel navBar = new FlowLayoutPanel();
+        private readonly Button navHomeButton = new Button();
+        private readonly Button navBackButton = new Button();
+        private readonly Button navForwardButton = new Button();
+        private readonly Button navReloadButton = new Button();
         private readonly AppSettings settings;
         private readonly OfflineCache cache;
         private readonly OfflineQueue queue;
@@ -273,8 +278,6 @@ namespace CodePulse
         private readonly System.Windows.Forms.Timer initialTimer = new System.Windows.Forms.Timer();
         private readonly object stateLock = new object();
         private bool coreReady;
-        private bool showingOfflinePage;
-        private bool loadingOfflinePage;
         private bool offlineByNetwork;
         private bool offlineByFailure;
         private bool exiting;
@@ -354,6 +357,44 @@ namespace CodePulse
             web.DefaultBackgroundColor = Color.FromArgb(8, 11, 9);
             web.Dock = DockStyle.Fill;
 
+            navBar.Dock = DockStyle.Fill;
+            navBar.Height = 42;
+            navBar.MinimumSize = new Size(0, 42);
+            navBar.AutoSize = false;
+            navBar.FlowDirection = FlowDirection.LeftToRight;
+            navBar.WrapContents = false;
+            navBar.BackColor = Color.FromArgb(16, 32, 25);
+            navBar.Padding = new Padding(10, 6, 10, 6);
+            navBar.Margin = new Padding(0);
+            Label navBrand = new Label();
+            navBrand.Text = "CODEPULSE";
+            navBrand.ForeColor = Color.FromArgb(74, 222, 128);
+            navBrand.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            navBrand.AutoSize = true;
+            navBrand.Margin = new Padding(0, 6, 16, 0);
+            navBar.Controls.Add(navBrand);
+            ConfigureNavButton(navHomeButton, L("Home", "خانه"), 78);
+            navHomeButton.Click += delegate { NavigateTo(siteRoot + "/"); };
+            navBar.Controls.Add(navHomeButton);
+            ConfigureNavButton(navBackButton, L("Back", "عقب"), 78);
+            navBackButton.Click += delegate
+            {
+                if (coreReady && web.CoreWebView2.CanGoBack) web.CoreWebView2.GoBack();
+            };
+            navBar.Controls.Add(navBackButton);
+            ConfigureNavButton(navForwardButton, L("Forward", "جلو"), 86);
+            navForwardButton.Click += delegate
+            {
+                if (coreReady && web.CoreWebView2.CanGoForward) web.CoreWebView2.GoForward();
+            };
+            navBar.Controls.Add(navForwardButton);
+            ConfigureNavButton(navReloadButton, L("Reload", "بارگذاری"), 86);
+            navReloadButton.Click += delegate
+            {
+                if (coreReady) web.CoreWebView2.Reload();
+            };
+            navBar.Controls.Add(navReloadButton);
+
             offlineBar.Dock = DockStyle.Fill;
             offlineBar.Height = 38;
             offlineBar.Margin = new Padding(0);
@@ -393,14 +434,16 @@ namespace CodePulse
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
             layout.ColumnCount = 1;
-            layout.RowCount = 3;
+            layout.RowCount = 4;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-            layout.Controls.Add(offlineBar, 0, 0);
-            layout.Controls.Add(updateBar, 0, 1);
-            layout.Controls.Add(web, 0, 2);
+            layout.Controls.Add(navBar, 0, 0);
+            layout.Controls.Add(offlineBar, 0, 1);
+            layout.Controls.Add(updateBar, 0, 2);
+            layout.Controls.Add(web, 0, 3);
             Controls.Add(layout);
 
             CreateTray();
@@ -409,7 +452,7 @@ namespace CodePulse
             FormClosing += OnFormClosing;
             Resize += OnResize;
 
-            notifyTimer.Interval = 60000;
+            notifyTimer.Interval = 15000;
             notifyTimer.Tick += delegate { RunPolling(); };
             syncTimer.Interval = 300000;
             syncTimer.Tick += delegate
@@ -425,6 +468,37 @@ namespace CodePulse
                 if (settings.AutoUpdateChecks) StartUpdateCheck(false);
                 StartSync();
             };
+        }
+
+        private static void ConfigureNavButton(Button button, string text, int width)
+        {
+            button.Text = text;
+            button.Width = width;
+            button.Height = 28;
+            button.FlatStyle = FlatStyle.Flat;
+            button.BackColor = Color.FromArgb(27, 58, 41);
+            button.ForeColor = Color.FromArgb(74, 222, 128);
+            button.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            button.FlatAppearance.BorderColor = Color.FromArgb(45, 90, 64);
+            button.Margin = new Padding(0, 0, 6, 0);
+        }
+
+        private void UpdateNavButtons()
+        {
+            if (!coreReady)
+            {
+                navBackButton.Enabled = false;
+                navForwardButton.Enabled = false;
+                return;
+            }
+            try
+            {
+                navBackButton.Enabled = web.CoreWebView2.CanGoBack;
+                navForwardButton.Enabled = web.CoreWebView2.CanGoForward;
+            }
+            catch
+            {
+            }
         }
 
         private static void ConfigureBarButton(Button button, string text, int width)
@@ -568,6 +642,7 @@ namespace CodePulse
                 core.ProcessFailed += OnProcessFailed;
                 core.WebMessageReceived += OnWebMessage;
                 core.NavigationCompleted += OnNavigationCompleted;
+                core.SourceChanged += delegate { UpdateNavButtons(); };
                 core.PermissionRequested += delegate(object s, CoreWebView2PermissionRequestedEventArgs args)
                 {
                     if (args.PermissionKind == CoreWebView2PermissionKind.ClipboardRead)
@@ -576,6 +651,8 @@ namespace CodePulse
                     }
                 };
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript());
+                string cacheScript = OfflineWeb.BuildSyncScript(cache);
+                if (!string.IsNullOrEmpty(cacheScript)) await core.AddScriptToExecuteOnDocumentCreatedAsync(cacheScript);
                 string initial = startUrl;
                 if (!string.IsNullOrEmpty(startPath))
                 {
@@ -642,20 +719,19 @@ namespace CodePulse
 
         private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (loadingOfflinePage || showingOfflinePage) return;
+            UpdateNavButtons();
             if (e.IsSuccess)
             {
-                showingOfflinePage = false;
                 offlineByFailure = false;
                 try { lastSiteUrl = web.CoreWebView2.Source; } catch { }
+                PushOfflineCacheToPage();
                 UpdateOfflineBar();
                 RefreshSessionAndPoll();
             }
-            else if (HasNetwork())
+            else
             {
                 offlineByFailure = true;
                 UpdateOfflineBar();
-                if (settings.OfflineSync && cache.HasData) ShowOfflinePage();
             }
         }
 
@@ -775,8 +851,7 @@ namespace CodePulse
                 {
                     if (coreReady)
                     {
-                        if (showingOfflinePage) ShowOfflinePage();
-                        else web.CoreWebView2.Reload();
+                        web.CoreWebView2.Reload();
                     }
                 }
                 catch
@@ -789,7 +864,7 @@ namespace CodePulse
         {
             OnUi(delegate
             {
-                if (!coreReady || showingOfflinePage) return;
+                if (!coreReady) return;
                 try
                 {
                     string json = Json.Serialize(new Dictionary<string, object> { { "access", access ?? "" }, { "refresh", refresh ?? "" } });
@@ -813,6 +888,13 @@ namespace CodePulse
             }
         }
 
+        private void PushOfflineCacheToPage()
+        {
+            if (!coreReady) return;
+            string script = OfflineWeb.BuildSyncScript(cache);
+            if (!string.IsNullOrEmpty(script)) coreExecute(script);
+        }
+
         private void OnNativeNotification(NativeNotification notification)
         {
             OnUi(delegate
@@ -832,8 +914,7 @@ namespace CodePulse
 
         private void UpdateOfflineBar()
         {
-            bool offline = offlineByNetwork || offlineByFailure;
-            if (!offline)
+            if (!offlineByFailure)
             {
                 offlineBar.Visible = false;
                 return;
@@ -865,33 +946,14 @@ namespace CodePulse
             {
                 offlineByFailure = false;
                 UpdateOfflineBar();
-                if (showingOfflinePage) NavigateTo(string.IsNullOrEmpty(lastSiteUrl) ? siteRoot + "/" : lastSiteUrl);
+                string target = string.IsNullOrEmpty(lastSiteUrl) ? siteRoot + "/" : lastSiteUrl;
+                try { if (coreReady) web.CoreWebView2.Navigate(target); } catch { }
                 StartSync();
             }
             else
             {
                 offlineByFailure = false;
                 UpdateOfflineBar();
-                if (settings.OfflineSync && cache.HasData) ShowOfflinePage();
-            }
-        }
-
-        private void ShowOfflinePage()
-        {
-            if (!coreReady) return;
-            try
-            {
-                // Keep loadingOfflinePage set: the NavigationCompleted handler must ignore
-                // the offline document, and only a real navigation clears the flag.
-                loadingOfflinePage = true;
-                string html = OfflinePage.BuildHtml(cache, queue, settings.LastLanguage, Program.AppVersion);
-                web.CoreWebView2.NavigateToString(html);
-                showingOfflinePage = true;
-                UpdateOfflineBar();
-            }
-            catch
-            {
-                loadingOfflinePage = false;
             }
         }
 
@@ -903,14 +965,7 @@ namespace CodePulse
             {
                 target = siteRoot + (target.StartsWith("/") ? target : "/" + target);
             }
-            if (!force && !HasNetwork() && settings.OfflineSync && cache.HasData)
-            {
-                ShowOfflinePage();
-                return;
-            }
             offlineByFailure = false;
-            showingOfflinePage = false;
-            loadingOfflinePage = false;
             try { web.CoreWebView2.Navigate(target); } catch { }
         }
 
@@ -1016,7 +1071,7 @@ namespace CodePulse
 
         private async System.Threading.Tasks.Task RefreshSessionFromPage()
         {
-            if (!coreReady || showingOfflinePage || !IsOnline) return;
+            if (!coreReady || !IsOnline) return;
             try
             {
                 string script = "(function(){try{return JSON.stringify({tokens: localStorage.getItem('codepulse_tokens')||'', lang: localStorage.getItem('codepulse_language')||''});}catch(e){return '{}';}})()";
@@ -1055,7 +1110,7 @@ namespace CodePulse
 
         private void RunPolling()
         {
-            if (!coreReady || showingOfflinePage || !IsOnline) return;
+            if (!coreReady || !IsOnline) return;
             if (!api.HasSession) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -1112,10 +1167,7 @@ namespace CodePulse
                         ShowBalloon(L("Session expired", "نشست منقضی شد"), L("Sign in to CODEPULSE again to sync offline changes.", "برای همگام‌سازی تغییرات آفلاین دوباره وارد کدپالس شو."), "/login", null);
                     }
                     UpdateOfflineBar();
-                    if (result.Success && showingOfflinePage && HasNetwork())
-                    {
-                        NavigateTo(string.IsNullOrEmpty(lastSiteUrl) ? siteRoot + "/" : lastSiteUrl);
-                    }
+                    if (result.Success) PushOfflineCacheToPage();
                 });
             });
         }
@@ -1348,8 +1400,8 @@ namespace CodePulse
                         return;
                     case "clearCache":
                         cache.Clear();
+                        coreExecute(OfflineWeb.ClearScript());
                         lock (stateLock) { conflicts = new List<string>(); lastSyncError = ""; }
-                        if (showingOfflinePage) ShowOfflinePage();
                         Respond(id, true, BuildState(), null);
                         return;
                     case "requestNotificationPermission":
@@ -1436,7 +1488,7 @@ namespace CodePulse
                         lastSyncError = result.Success ? "" : result.Error;
                     }
                     UpdateOfflineBar();
-                    if (result.Success && showingOfflinePage && HasNetwork()) NavigateTo(string.IsNullOrEmpty(lastSiteUrl) ? siteRoot + "/" : lastSiteUrl);
+                    if (result.Success) PushOfflineCacheToPage();
                     Respond(id, true, BuildState(), null);
                 });
             });

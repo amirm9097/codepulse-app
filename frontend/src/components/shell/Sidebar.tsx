@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -161,9 +162,22 @@ export function DesktopSidebar() {
 
 export function MobileSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useI18n();
+  useEffect(() => {
+    if (!open) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handler);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", handler);
+      document.body.style.overflow = previous;
+    };
+  }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={t("app.name")}>
       <div className="overlay" onClick={onClose} />
       <aside className="mobile-nav absolute inset-y-0 start-0 z-50 w-[270px] shadow-2xl">
         <button className="icon-btn absolute end-3 top-4 z-10" onClick={onClose} aria-label={t("nav.closeMenu")}>

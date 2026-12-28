@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Security;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -895,7 +894,7 @@ namespace CodePulse
                 List<NativeNotification> pendingNotifications = new List<NativeNotification>();
                 DateTime nowUtc = DateTime.UtcNow;
 
-                ApiResponse listResponse = api.Get("/notifications/?is_read=false&page_size=20&ordering=-created_at");
+                ApiResponse listResponse = api.Get("/notifications/?page_size=20&ordering=-created_at");
                 if (!listResponse.Ok)
                 {
                     if (listResponse.Status == 0) return "Cannot reach the CODEPULSE server.";
@@ -921,14 +920,12 @@ namespace CodePulse
                     {
                         int id = Json.Int(item, "id", 0);
                         if (id <= 0 || settings.SeenNotificationIds.Contains(id)) continue;
-                        DateTime? created = ParseUtc(Json.Str(item, "created_at"));
                         string kind = Json.Str(item, "kind");
                         string title = Json.Str(item, "title");
                         string message = Json.Str(item, "message");
                         string url = Json.Str(item, "url");
                         MarkSeenLocked(id);
                         if (firstPoll) continue;
-                        if (created != null && baseline != null && created.Value <= baseline.Value) continue;
                         if (!notificationsOn) continue;
                         string category = NotificationRouter.Category(kind, url);
                         if (category != null && !Json.Bool(prefsCopy, category, true)) continue;
@@ -951,14 +948,23 @@ namespace CodePulse
                     {
                         if (settings.ContestReminders)
                         {
-                            ApiResponse contestResponse = api.Get("/contests/upcoming/");
-                            if (contestResponse.Ok)
+                            List<KeyValuePair<string, Dictionary<string, object>>> contestItems = new List<KeyValuePair<string, Dictionary<string, object>>>();
+                            foreach (string contestEndpoint in new[] { "/contests/upcoming/", "/contests/platform-upcoming/" })
                             {
+                                ApiResponse contestResponse = api.Get(contestEndpoint);
+                                if (!contestResponse.Ok) continue;
                                 object[] contests = Json.AsList(Json.Parse(contestResponse.Body)) ?? new object[0];
+                                string contestSource = contestEndpoint.IndexOf("platform", StringComparison.Ordinal) >= 0 ? "platform" : "saved";
                                 foreach (object raw in contests)
                                 {
-                                    Dictionary<string, object> contest = Json.AsDict(raw);
-                                    if (contest == null) continue;
+                                    Dictionary<string, object> row = Json.AsDict(raw);
+                                    if (row != null) contestItems.Add(new KeyValuePair<string, Dictionary<string, object>>(contestSource, row));
+                                }
+                            }
+                            foreach (KeyValuePair<string, Dictionary<string, object>> contestItem in contestItems)
+                            {
+                                Dictionary<string, object> contest = contestItem.Value;
+                                {
                                     DateTime? start = ParseUtc(Json.Str(contest, "start_at"));
                                     if (start == null) continue;
                                     TimeSpan until = start.Value - nowUtc;
@@ -969,7 +975,7 @@ namespace CodePulse
                                         : until <= TimeSpan.FromHours(3) ? 1
                                         : 0;
                                     int id = Json.Int(contest, "id", 0);
-                                    string key = "contest:" + id.ToString(CultureInfo.InvariantCulture) + ":" + start.Value.ToString("o");
+                                    string key = "contest:" + contestItem.Key + ":" + id.ToString(CultureInfo.InvariantCulture) + ":" + start.Value.ToString("o");
                                     string windowKey = key + (window == 0 ? ":1d" : window == 1 ? ":3h" : "");
                                     if (settings.SeenContestKeys.Contains(windowKey)) continue;
                                     settings.SeenContestKeys.Add(windowKey);
@@ -1044,7 +1050,7 @@ namespace CodePulse
 
         private static bool InQuietHours(Dictionary<string, object> prefs, string kind)
         {
-            if (kind == "account") return false;
+            if (kind == "account" || kind == "system") return false;
             if (!prefs.ContainsKey("quiet_start") || !prefs.ContainsKey("quiet_end")) return false;
             if (prefs["quiet_start"] == null || prefs["quiet_end"] == null) return false;
             int start = Json.Int(prefs, "quiet_start", -1);
@@ -1425,52 +1431,49 @@ namespace CodePulse
         }
     }
 
-    public static class OfflinePage
+    public static class OfflineWeb
     {
-        public static string Template()
+        private static readonly Dictionary<string, string> CachePaths = new Dictionary<string, string>
         {
-            try
-            {
-                Assembly assembly = Assembly.GetExecutingAssembly();
-                using (Stream stream = assembly.GetManifestResourceStream("offline.html"))
-                {
-                    if (stream != null)
-                    {
-                        using (StreamReader reader = new StreamReader(stream, Encoding.UTF8)) return reader.ReadToEnd();
-                    }
-                }
-            }
-            catch
-            {
-            }
-            string env = Environment.GetEnvironmentVariable("CODEPULSE_OFFLINE_TEMPLATE");
-            if (!string.IsNullOrWhiteSpace(env) && File.Exists(env))
-            {
-                try { return File.ReadAllText(env, Encoding.UTF8); } catch { }
-            }
-            return "<!DOCTYPE html><html><body style='background:#080b09;color:#4ade80;font-family:sans-serif;padding:24px'><h1>CODEPULSE</h1><p>You are offline. No cached data is available yet. Open the app while online to save data.</p></body></html>";
-        }
+            { "overview", "/overview/" },
+            { "plan", "/plan/" },
+            { "daily", "/daily/" },
+            { "problems", "/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at" },
+            { "learning_paths", "/learning/paths/" },
+            { "learning_progress", "/learning/progress/" },
+            { "profile", "/auth/profile/" },
+            { "prefs", "/notifications/preferences/" }
+        };
 
-        public static string BuildHtml(OfflineCache cache, OfflineQueue queue, string language, string version)
+        public static string BuildSyncScript(OfflineCache cache)
         {
             Dictionary<string, object> data;
-            string lastSync;
+            string stamp;
             lock (cache.Sync)
             {
                 data = new Dictionary<string, object>(cache.Data ?? new Dictionary<string, object>());
-                lastSync = cache.LastSync ?? "";
+                stamp = cache.LastSync ?? "";
             }
-            string json = Json.Serialize(data).Replace("</", "<\\/").Replace("\u2028", "\\u2028").Replace("\u2029", "\\u2029");
-            string queueJson = Json.Serialize(queue.Summaries().ToArray()).Replace("</", "<\\/");
-            string lang = language == "fa" ? "fa" : "en";
-            string template = Template();
-            return template
-                .Replace("__LANG__", lang)
-                .Replace("__DIR__", lang == "fa" ? "rtl" : "ltr")
-                .Replace("__VERSION__", version ?? "")
-                .Replace("__LAST_SYNC__", string.IsNullOrEmpty(lastSync) ? "" : lastSync)
-                .Replace("__DATA_JSON__", string.IsNullOrEmpty(json) ? "{}" : json)
-                .Replace("__QUEUE_JSON__", queueJson);
+            if (stamp.Length == 0) return "";
+            Dictionary<string, object> incoming = new Dictionary<string, object>();
+            foreach (KeyValuePair<string, string> pair in CachePaths)
+            {
+                if (!data.ContainsKey(pair.Key)) continue;
+                incoming[pair.Value] = new Dictionary<string, object>
+                {
+                    { "data", data[pair.Key] },
+                    { "savedAt", stamp }
+                };
+            }
+            if (incoming.Count == 0) return "";
+            string json = Json.Serialize(incoming).Replace("</", "<\\/").Replace("\u2028", "\\u2028").Replace("\u2029", "\\u2029");
+            return "(function(){try{var incoming=" + json
+                + ";var cache={};try{cache=JSON.parse(localStorage.getItem('codepulse_api_cache_v1')||'{}')||{};}catch(e){}for(var k in incoming){if(Object.prototype.hasOwnProperty.call(incoming,k))cache[k]=incoming[k];}localStorage.setItem('codepulse_api_cache_v1',JSON.stringify(cache));if(navigator.onLine===false){window.dispatchEvent(new CustomEvent('codepulse:offline-change',{detail:{offline:true,lastSyncAt:" + Json.JsLiteral(stamp) + "}}));}}catch(e){}})();";
+        }
+
+        public static string ClearScript()
+        {
+            return "try{localStorage.removeItem('codepulse_api_cache_v1');}catch(e){}";
         }
     }
 }

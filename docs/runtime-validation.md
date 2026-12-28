@@ -151,3 +151,14 @@ Current manifest: `minSdkVersion 21`, `targetSdkVersion 31`, `versionCode 5`, `v
 4. Recommended next step: install 1.2.1 on a Windows VM and an Android emulator/device, run the test lists in sections 3.2 and 3.4, and record the results before a public release. A website-only direct release is reasonable after the Linux updater retest and those device checks.
 
 Runtime screenshots (all from the virtual X11 run): `docs/screenshots/linux-online.png`, `linux-offline-cached.png`, `linux-update-bar.png`, `linux-update-dialog.png`, `linux-update-progress.png`, `linux-update-install.png`, `linux-reconnect-before.png`, `linux-reconnect-after.png`.
+
+## 10. Later changes: offline website UI and Codeforces sync fix (2026-12-28)
+
+| Change | Observed result |
+| --- | --- |
+| Old offline page removed from Windows, Android, and Linux apps | `apps/shared/offline.html` and the old offline page code are removed. Packages rebuilt: Windows 11 MB, Android 16 MB, Linux 8 MB; `python apps/verify_release.py` returns `OK: release 1.2.1 verified`. |
+| Offline mode shows the website UI with the small "You are offline" bar | Windows and Linux: observed in real app runs with seeded cache (dashboard, plan data, offline bar with last-sync time, native offline bar hidden). Android: code and release build only; emulator runtime NOT TESTED. |
+| Android offline fallback replaces the WebView error page (no Android robot) | `MainActivity.java` loads a CODEPULSE-styled fallback (logo, offline bar, Try again) when a page load fails. Release APK rebuilt and signatures verified (v1/v2/v3). Emulator runtime NOT TESTED. |
+| Codeforces sync dropped solved problems without a contest ID (ACM SGU, `problemsetName: "acmsguru"`) | Fixed in `map_submissions` and `sync_account`. `manage.py test apps.integrations`: 29 tests OK, including new tests for ACM SGU. Real sync on a local test account (handle `ecnerwala`): 3435 solved problems, including 10 ACM SGU problems (previously dropped). HTTP auto-sync with the local test account: `solved_total` 3435 and problems API count 3435. |
+
+Sync bug cause: the Codeforces `user.status` API returns ACM SGU problems without `contestId`. The sync skipped them because it required `contestId`. They are now stored with an `acmsguru-<index>` external ID and the ACM SGU problem URL.

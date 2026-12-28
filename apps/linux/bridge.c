@@ -190,7 +190,7 @@ static void handle_bridge(App *app, const char *id, const char *method, JVal *ar
         g_ptr_array_set_size(app->conflicts, 0);
         g_free(app->last_sync_error);
         app->last_sync_error = g_strdup("");
-        if (app->showing_offline) show_offline_page(app);
+        js_eval(app, "try{localStorage.removeItem('codepulse_api_cache_v1');}catch(e){}");
         char *state = build_state_json(app);
         respond_bridge(app, id, TRUE, state, NULL);
         g_free(state);
@@ -271,6 +271,51 @@ void bridge_on_script_message(WebKitUserContentManager *manager, WebKitJavascrip
     j_free(msg);
 }
 
+char *build_cache_script(App *app)
+{
+    char *last = cache_last_sync(app);
+    if (last == NULL || *last == '\0') {
+        g_free(last);
+        return g_strdup("");
+    }
+    const char *keys[] = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs" };
+    const char *paths[] = {
+        "/overview/", "/plan/", "/daily/", "/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at",
+        "/learning/paths/", "/learning/progress/", "/auth/profile/", "/notifications/preferences/"
+    };
+    GString *incoming = g_string_new("{");
+    int count = 0;
+    for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
+        char *raw = cache_get(app, keys[i]);
+        if (raw == NULL || *raw == '\0') {
+            g_free(raw);
+            continue;
+        }
+        char *qpath = json_quote(paths[i]);
+        char *qstamp = json_quote(last);
+        if (count > 0) g_string_append_c(incoming, ',');
+        g_string_append_printf(incoming, "%s:{\"data\":%s,\"savedAt\":%s}", qpath, raw, qstamp);
+        g_free(qpath);
+        g_free(qstamp);
+        g_free(raw);
+        count++;
+    }
+    g_string_append_c(incoming, '}');
+    if (count == 0) {
+        g_free(last);
+        g_string_free(incoming, TRUE);
+        return g_strdup("");
+    }
+    char *qstamp = json_quote(last);
+    char *script = g_strdup_printf(
+        "(function(){try{var incoming=%s;var cache={};try{cache=JSON.parse(localStorage.getItem('codepulse_api_cache_v1')||'{}')||{};}catch(e){}for(var k in incoming){if(Object.prototype.hasOwnProperty.call(incoming,k))cache[k]=incoming[k];}localStorage.setItem('codepulse_api_cache_v1',JSON.stringify(cache));if(navigator.onLine===false){window.dispatchEvent(new CustomEvent('codepulse:offline-change',{detail:{offline:true,lastSyncAt:%s}}));}}catch(e){}})();",
+        incoming->str, qstamp);
+    g_free(qstamp);
+    g_free(last);
+    g_string_free(incoming, TRUE);
+    return script;
+}
+
 char *build_user_script(App *app)
 {
     char *api = json_quote(app->api_base);
@@ -324,11 +369,18 @@ char *build_user_script(App *app)
         "window.__cpPollData = async function(needContests){\n"
         "  var prefs = JSON.parse(await window.__cpApi('GET', '/notifications/preferences/', ''));\n"
         "  if (prefs.status !== 200) return JSON.stringify({ok:false, status:prefs.status, noSession:!!prefs.noSession, error:prefs.error || ''});\n"
-        "  var list = JSON.parse(await window.__cpApi('GET', '/notifications/?is_read=false&page_size=20&ordering=-created_at', ''));\n"
+        "  var list = JSON.parse(await window.__cpApi('GET', '/notifications/?page_size=20&ordering=-created_at', ''));\n"
         "  if (list.status !== 200) return JSON.stringify({ok:false, status:list.status, noSession:!!list.noSession, error:list.error || ''});\n"
-        "  var contests = {status:204, body:'[]'};\n"
-        "  if (needContests) contests = JSON.parse(await window.__cpApi('GET', '/contests/upcoming/', ''));\n"
-        "  return JSON.stringify({ok:true, prefs:prefs.body, notifications:list.body, contests: contests.status === 200 ? contests.body : '[]'});\n"
+        "  var contestsBody = '[]';\n"
+        "  if (needContests) {\n"
+        "    var merged = [];\n"
+        "    var saved = JSON.parse(await window.__cpApi('GET', '/contests/upcoming/', ''));\n"
+        "    if (saved.status === 200) { var a = JSON.parse(saved.body) || []; for (var i = 0; i < a.length; i++) { a[i].__cpSource = 'saved'; merged.push(a[i]); } }\n"
+        "    var shared = JSON.parse(await window.__cpApi('GET', '/contests/platform-upcoming/', ''));\n"
+        "    if (shared.status === 200) { var b = JSON.parse(shared.body) || []; for (var j = 0; j < b.length; j++) { b[j].__cpSource = 'platform'; merged.push(b[j]); } }\n"
+        "    contestsBody = JSON.stringify(merged);\n"
+        "  }\n"
+        "  return JSON.stringify({ok:true, prefs:prefs.body, notifications:list.body, contests: contestsBody});\n"
         "};\n"
         "window.__cpPollCall = function(id, needContests){ window.__cpPollData(!!needContests).then(function(r){ window.__cpApiResult(id, r); }).catch(function(e){ window.__cpApiResult(id, JSON.stringify({ok:false, status:0, error:String(e && e.message || e)})); }); };\n"
         "document.addEventListener('keydown', function(event){\n"
@@ -346,5 +398,14 @@ char *build_user_script(App *app)
         "})();\n");
     g_free(api);
     g_free(ver);
-    return g_string_free(s, FALSE);
+    char *base = g_string_free(s, FALSE);
+    char *cache_script = build_cache_script(app);
+    if (cache_script == NULL || *cache_script == '\0') {
+        g_free(cache_script);
+        return base;
+    }
+    char *combined = g_strconcat(base, "\n", cache_script, NULL);
+    g_free(base);
+    g_free(cache_script);
+    return combined;
 }

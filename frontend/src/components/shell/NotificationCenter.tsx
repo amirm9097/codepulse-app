@@ -38,7 +38,7 @@ export function NotificationCenter() {
     const refreshIfVisible = () => {
       if (document.visibilityState === "visible") void load();
     };
-    const timer = window.setInterval(refreshIfVisible, 60_000);
+    const timer = window.setInterval(refreshIfVisible, 15_000);
     document.addEventListener("visibilitychange", refreshIfVisible);
     return () => {
       window.clearInterval(timer);
@@ -50,8 +50,15 @@ export function NotificationCenter() {
     const handler = (event: MouseEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
     };
+    const keyHandler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("keydown", keyHandler);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("keydown", keyHandler);
+    };
   }, []);
 
   async function markAll() {
@@ -74,9 +81,10 @@ export function NotificationCenter() {
     <div className="relative" ref={ref}>
       <button
         className="icon-btn relative"
-        onClick={() => { setOpen((value) => !value); if (!open && items.length === 0) void load(); }}
+        onClick={() => { setOpen((value) => !value); if (!open) void load(); }}
         aria-label={t("notifications.title")}
         aria-expanded={open}
+        aria-haspopup="menu"
       >
         <Bell size={16} />
         {unread > 0 && (

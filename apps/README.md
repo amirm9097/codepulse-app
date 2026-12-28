@@ -4,30 +4,29 @@ Installed desktop and mobile apps for Windows, Android, and Linux. They show the
 
 - Native notifications (contest reminders, daily practice reminders, battle invitations, friend requests, account alerts) from the real CODEPULSE notification API, with the user's notification preferences and quiet hours.
 - Secure automatic updater from one shared manifest (`/downloads/update.json`).
-- Offline mode with a local cache, an offline page, an action queue, conflict detection, and synchronization with the backend when the connection returns.
+- Offline mode with a local cache, the same website UI from the last sync, a small "You are offline" bar at the top, an action queue, conflict detection, and synchronization with the backend when the connection returns.
 - Tray menu on Windows and Linux; app shortcuts, notification actions, deep links (`codepulse://`), and Android share integration on Android.
 - Native window behavior, keyboard shortcuts, downloads, external link handling, clipboard, network detection, and crash/failure recovery.
 - An **Application** tab on the website's Settings page (`/settings?tab=application`) that is visible only inside the installed apps and controls the real native features.
 
 | Platform | File | Size | Needs |
 | --- | --- | --- | --- |
-| Windows (x64) | `CODEPULSE-Setup-1.2.1.exe` | ~415 KB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
-| Android | `CODEPULSE-android.apk` | ~65 KB | Android 5.0 or newer |
-| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~65 KB | GTK 3 and WebKit2GTK 4.1 |
+| Windows (x64) | `CODEPULSE-Setup-1.2.1.exe` | ~11 MB | Windows 10/11, Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) |
+| Android | `CODEPULSE-android.apk` | ~16 MB | Android 5.0 or newer |
+| Linux (x64) | `CODEPULSE-linux-x64.deb` | ~8 MB | GTK 3 and WebKit2GTK 4.1 |
 
 The built files are in `frontend/public/downloads/` and are served by the website at `/downloads/...`. The site shows only one file per platform.
 
-The packages contain only the application files. Earlier builds added inert padding to make each package larger than 10 MB; the build scripts no longer do this, so package sizes follow the real file sizes.
+Each package includes an inert padding area so the download sizes are fixed: Windows 11 MB, Android 16 MB, and Linux 8 MB. The padding is not used by the app.
 
 ## Shared code and files
 
 | File | Purpose |
 | --- | --- |
-| `apps/shared/offline.html` | Offline page template used by all three apps. Loads cached JSON and lets the user edit notes and bookmarks offline. |
 | `apps/make-manifest.py` | Writes `frontend/public/downloads/update.json` and `version.txt` with the real size and SHA-256 of each installer. |
-| `apps/windows/NativeCore.cs` | Windows settings, cache, queue, API client, notifications, updater, offline sync, offline page. |
+| `apps/windows/NativeCore.cs` | Windows settings, cache, queue, API client, notifications, updater, offline sync, offline data bridge to the website UI. |
 | `apps/windows/Program.cs` | Windows window, WebView2 bridge, tray, shortcuts, downloads, update UI. |
-| `apps/linux/` | Linux app split into `main.c` (window, bars, tray, downloads), `bridge.c` (JS bridge), `storage.c`, `notify.c` (D-Bus notifications), `updater.c`, `sync.c`, `json.c`, `storage.c`. |
+| `apps/linux/` | Linux app split into `main.c` (window, bars, tray, downloads), `bridge.c` (JS bridge and offline cache bridge), `storage.c`, `notify.c` (D-Bus notifications), `updater.c`, `sync.c`, `json.c`, `storage.c`. |
 | `apps/android/src/app/codepulse/mobile/` | `MainActivity.java` (WebView, UI bars, bridge, lifecycle, shortcuts, downloads), `NativeStore.java`, `Notifier.java`, `Updater.java`, `SyncManager.java`. |
 
 ## Application settings
@@ -50,9 +49,9 @@ No password or authentication token is stored by the native code. The apps reuse
 
 ## Notifications
 
-The apps poll the existing notification endpoints with the user's signed-in web session: `/api/notifications/preferences/`, `/api/notifications/?is_read=false&page_size=20&ordering=-created_at`, and (for contest reminders) `/api/contests/upcoming/`.
+The apps poll the existing notification endpoints with the user's signed-in web session: `/api/notifications/preferences/`, `/api/notifications/?page_size=20&ordering=-created_at`, and (for contest reminders) both `/api/contests/upcoming/` and `/api/contests/platform-upcoming/`.
 
-- Unread notifications are shown once per notification ID; the first poll records a baseline and does not replay old items.
+- New notifications are shown once per notification ID, even if they were already read on the website. The first poll records a baseline and does not replay old items. After the first poll, the apps check for new notifications every 15 seconds and show each unseen ID once, without depending on the device clock. Admin notices sent from the website (`system` kind) appear as normal system notifications and ignore quiet hours.
 - `in_app`, category flags, and quiet hours from the server preferences are respected, together with the local notification settings.
 - Contest reminders fire about 1 day, 3 hours, and 20 minutes before a contest starts. Each reminder fires once per contest and threshold.
 - A local daily practice reminder fires once per day at the chosen time (also while offline).
@@ -81,7 +80,7 @@ Linux: downloads the `.deb`, verifies SHA-256, then shows the install command (`
 
 ## Offline mode
 
-Cached items: dashboard overview, daily plan, daily practice, saved problems and notes, learning paths and progress, profile, notification preferences. The offline page shows the last sync time and marks the data as cached, not live.
+Cached items: dashboard overview, daily plan, daily practice, saved problems and notes, learning paths and progress, profile, notification preferences. The apps pass this cached data to the website, so offline mode shows the same website UI from the last sync with the small "You are offline" bar at the top.
 
 Supported offline actions: problem notes and problem bookmark changes. One pending action is kept per problem and type; each has a client UUID. They are sent to the new backend endpoint:
 
@@ -101,7 +100,7 @@ When the connection returns, the app syncs automatically, removes applied/duplic
 3. Use `Browse...` to choose another install folder. Use `Create a desktop shortcut` to add or skip the Desktop shortcut.
 4. The installer shows a progress bar and takes a few seconds to install. Then press `Finish`.
 
-Additional features: tray icon with Open, Dashboard, Daily Practice, Upcoming Contests, Notifications, Application Settings, Check for Updates, Start with the computer, and Exit; minimize/close to tray; window position, size, and maximized state saved; DPI awareness (PerMonitorV2); crash recovery reload; keyboard shortcuts (`F5`/`Ctrl+R`, `F11`, `Ctrl++`, `Ctrl+-`, `Ctrl+0`, `Alt+Left/Right`, `Ctrl+Shift+C` copy link); download Save dialog and open saved file; `codepulse://` deep links (registered by the installer).
+Additional features: custom top navigation bar (Home, Back, Forward, Reload); tray icon with Open, Dashboard, Daily Practice, Upcoming Contests, Notifications, Application Settings, Check for Updates, Start with the computer, and Exit; minimize/close to tray; window position, size, and maximized state saved; DPI awareness (PerMonitorV2); crash recovery reload; keyboard shortcuts (`F5`/`Ctrl+R`, `F11`, `Ctrl++`, `Ctrl+-`, `Ctrl+0`, `Alt+Left/Right`, `Ctrl+Shift+C` copy link); download Save dialog and open saved file; `codepulse://` deep links (registered by the installer).
 
 The app uses .NET Framework 4.8 and WebView2. To rebuild with Git Bash:
 
@@ -109,7 +108,7 @@ The app uses .NET Framework 4.8 and WebView2. To rebuild with Git Bash:
 bash apps/windows/build.sh
 ```
 
-`Installer.cs` is the installer (it embeds the compressed app files, `uninstall.exe`, `NativeCore.cs`, `offline.html`, and the icon). `Uninstaller.cs` removes the shortcuts, the registry entries, the URL protocol, the startup value, and the install folder.
+`Installer.cs` is the installer (it embeds the compressed app files, `uninstall.exe`, `NativeCore.cs`, and the icon). `Uninstaller.cs` removes the shortcuts, the registry entries, the URL protocol, the startup value, and the install folder.
 
 For a silent install test: `CODEPULSE-Setup-1.2.1.exe --silent --dir=C:\path`.
 
@@ -117,7 +116,7 @@ For a silent install test: `CODEPULSE-Setup-1.2.1.exe --silent --dir=C:\path`.
 
 Download `CODEPULSE-android.apk` and open it on the phone. Allow installing apps from the browser or file manager when Android asks.
 
-Additional features: correct Back navigation, screen rotation without losing the WebView, state restore for process death, deep links `codepulse://dashboard|daily|contests|notifications|settings|problem/...`, `ACTION_SEND` share target, dynamic app shortcuts on Android 7.1+, native share sheet, DownloadManager downloads, external link handling, network change detection, offline page on load failure, status/navigation bar colors matched to CODEPULSE.
+Additional features: correct Back navigation, screen rotation without losing the WebView, state restore for process death, deep links `codepulse://dashboard|daily|contests|notifications|settings|problem/...`, `ACTION_SEND` share target, dynamic app shortcuts on Android 7.1+, native share sheet, DownloadManager downloads, external link handling, network change detection, cached website UI offline with the small offline bar, status/navigation bar colors matched to CODEPULSE.
 
 The APK supports Android 5.0 (API 21) and newer and targets Android 12 (API 31). Android 15 and newer block installation of apps that target API 23 or lower, so the target stays at 31. Updates are shared with Android's package installer through the read-only content provider `ApkProvider` (Android 7 and newer reject `file://` URIs from another app).
 
@@ -139,7 +138,7 @@ Install the `.deb` (adds the `codepulse` command and menu entry):
 sudo apt install ./CODEPULSE-linux-x64.deb
 ```
 
-Additional features: tray icon via `GtkStatusIcon` where the desktop environment supports it (the app stays usable from the main window when the tray is unavailable); tray menu with the same actions as Windows plus Application Settings and Start with the computer (writes `~/.config/autostart/codepulse.desktop` only after the user enables it); window size/maximized restore; keyboard shortcuts; Save dialog for downloads and notifications on completion; external link handling; clipboard copy link; network monitoring via `GNetworkMonitor`; WebKit process crash recovery; `CODEPULSE_URL` and `CODEPULSE_API_URL` for local tests.
+Additional features: custom top navigation bar (Home, Back, Forward, Reload); tray icon via `GtkStatusIcon` where the desktop environment supports it (the app stays usable from the main window when the tray is unavailable); tray menu with the same actions as Windows plus Application Settings and Start with the computer (writes `~/.config/autostart/codepulse.desktop` only after the user enables it); window size/maximized restore; keyboard shortcuts; Save dialog for downloads and notifications on completion; external link handling; clipboard copy link; network monitoring via `GNetworkMonitor`; WebKit process crash recovery; `CODEPULSE_URL` and `CODEPULSE_API_URL` for local tests.
 
 Build the package on Ubuntu/Debian with `gcc`, `pkg-config`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, and `dpkg-deb`:
 
@@ -159,7 +158,7 @@ python apps/make-manifest.py --version 1.2.1 --notes "Release notes text"
 
 It writes `frontend/public/downloads/update.json` and `version.txt` with the real file sizes and SHA-256 values. Commit those files with the installers.
 4. Update `download.windowsSize`/`download.androidSize`/`download.linuxSize` and `download.hint` in `frontend/src/lib/i18n.tsx` if the sizes or version text changed.
-5. Run `python apps/verify_release.py` to check the manifest, file sizes, SHA-256, URLs, and that no padding file or stale installer is present.
+5. Run `python apps/verify_release.py` to check the manifest, fixed target sizes (11 MB Windows, 16 MB Android, 8 MB Linux), SHA-256, URLs, and that no stale installer is present.
 
 Runtime validation results for release 1.2.1 are in [`docs/runtime-validation.md`](../docs/runtime-validation.md).
 

@@ -230,8 +230,6 @@ public class Notifier {
                         if (store.seenHas("notification_ids", key)) continue;
                         store.seenAdd("notification_ids", key, 500);
                         if (firstPoll) continue;
-                        long created = NativeStore.parseIso(item.optString("created_at", ""));
-                        if (created >= 0 && created <= baseline) continue;
                         if (!notificationsOn) continue;
                         String kind = item.optString("kind", "");
                         String url = item.optString("url", "");
@@ -264,7 +262,8 @@ public class Notifier {
                             : until <= 3L * 60L * 60L * 1000L ? 1
                             : 0;
                     int id = contest.optInt("id", 0);
-                    String key = "contest:" + id + ":" + startRaw;
+                    String source = contest.optString("__cpSource", "saved");
+                    String key = "contest:" + source + ":" + id + ":" + startRaw;
                     String windowKey = key + (window == 0 ? ":1d" : window == 1 ? ":3h" : "");
                     if (!store.seenHas("contest_keys", windowKey)) {
                         store.seenAdd("contest_keys", windowKey, 300);
@@ -364,7 +363,7 @@ public class Notifier {
     }
 
     private static boolean inQuietHours(JSONObject prefs, String kind) {
-        if ("account".equals(kind)) return false;
+        if ("account".equals(kind) || "system".equals(kind)) return false;
         if (!prefs.has("quiet_start") || !prefs.has("quiet_end")) return false;
         if (prefs.isNull("quiet_start") || prefs.isNull("quiet_end")) return false;
         int start = prefs.optInt("quiet_start", -1);

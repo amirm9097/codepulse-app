@@ -77,20 +77,13 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private TextView updateText;
 
     private boolean networkAvailable = true;
-    private boolean showingOffline = false;
-    private boolean loadingOfflinePage = false;
     private boolean offlineByFailure = false;
+    private boolean mainFrameError = false;
     private String lastSiteUrl = "";
     private String notifiedUpdateVersion = "";
     private boolean receiverRegistered = false;
-
-    private final Runnable showOfflineRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (web == null || showingOffline || loadingOfflinePage) return;
-            if (store.getBool("offline_sync", true) && store.hasData()) showOfflinePage();
-        }
-    };
+    private boolean loadingOfflineFallback = false;
+    private boolean showingOfflineFallback = false;
 
     private final BroadcastReceiver networkReceiver = new BroadcastReceiver() {
         @Override
@@ -107,14 +100,14 @@ public class MainActivity extends Activity implements SyncManager.Host {
         public void run() {
             if (sync != null) sync.poll();
             if (notifier != null) notifier.tickDailyReminder();
-            main.postDelayed(this, 60000L);
+            main.postDelayed(this, 15000L);
         }
     };
 
     private final Runnable syncTick = new Runnable() {
         @Override
         public void run() {
-            if (sync != null && networkAvailable && !showingOffline && store.getBool("offline_sync", true)) {
+            if (sync != null && networkAvailable && store.getBool("offline_sync", true)) {
                 sync.sync(null);
             }
             main.postDelayed(this, 300000L);
@@ -144,7 +137,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
         store = new NativeStore(this);
         notifier = new Notifier(this, store);
-        sync = new SyncManager(getApplicationContext(), store, notifier, this, version);
+        sync = new SyncManager(store, notifier, this);
         updater = new Updater(getApplicationContext(), store, notifier, siteRoot, version, new Updater.Listener() {
             @Override
             public void onUpdateChanged() {
@@ -360,7 +353,10 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                if (loadingOfflinePage) return;
+                if (isOfflineFallbackUrl(url) && (loadingOfflineFallback || showingOfflineFallback)) return;
+                loadingOfflineFallback = false;
+                showingOfflineFallback = false;
+                mainFrameError = false;
                 if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
                     evalJs(userScript);
                 }
@@ -368,7 +364,6 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
             @Override
             public void onPageCommitVisible(WebView view, String url) {
-                if (loadingOfflinePage) return;
                 if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
                     evalJs(userScript);
                 }
@@ -376,13 +371,27 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (loadingOfflinePage) {
-                    loadingOfflinePage = false;
-                    showingOffline = true;
+                if (loadingOfflineFallback && isOfflineFallbackUrl(url)) {
+                    loadingOfflineFallback = false;
+                    showingOfflineFallback = true;
+                    offlineByFailure = true;
                     updateBars();
                     return;
                 }
-                showingOffline = false;
+                if (showingOfflineFallback && isOfflineFallbackUrl(url)) {
+                    offlineByFailure = true;
+                    updateBars();
+                    return;
+                }
+                if (mainFrameError) {
+                    mainFrameError = false;
+                    offlineByFailure = true;
+                    updateBars();
+                    showOfflineFallback(view);
+                    return;
+                }
+                loadingOfflineFallback = false;
+                showingOfflineFallback = false;
                 offlineByFailure = false;
                 if (url != null && isInternal(url)) {
                     lastSiteUrl = url;
@@ -400,13 +409,10 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
             @Override
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                if (loadingOfflinePage || showingOffline) return;
+                if (failingUrl == null || !isInternal(failingUrl)) return;
+                mainFrameError = true;
                 offlineByFailure = true;
                 updateBars();
-                if (store.getBool("offline_sync", true) && store.hasData()) {
-                    main.removeCallbacks(showOfflineRunnable);
-                    main.postDelayed(showOfflineRunnable, 300L);
-                }
             }
         });
         web.setWebChromeClient(new WebChromeClient());
@@ -460,8 +466,8 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
     private void updateBars() {
         if (offlineBar == null) return;
-        boolean online = networkAvailable && !offlineByFailure;
-        if (online) {
+        boolean fallback = offlineByFailure;
+        if (!fallback) {
             offlineBar.setVisibility(View.GONE);
         } else {
             String last = store.lastSync();
@@ -469,7 +475,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
             String prefix = networkAvailable ? "Cannot reach CODEPULSE." : "You are offline.";
             offlineText.setText(prefix + " Last sync: " + when);
             offlineSyncBtn.setEnabled(networkAvailable);
-            offlineBar.setVisibility(View.VISIBLE);
+            offlineBar.setVisibility(showingOfflineFallback ? View.GONE : View.VISIBLE);
         }
         if (updater != null && updater.isChecked() && updater.isAvailable()) {
             JSONObject update = updater.toJson();
@@ -482,23 +488,68 @@ public class MainActivity extends Activity implements SyncManager.Host {
         }
     }
 
+    private boolean isOfflineFallbackUrl(String url) {
+        return url == null || url.isEmpty() || url.equals("about:blank")
+                || url.startsWith("data:") || url.startsWith("about:");
+    }
+
+    private void showOfflineFallback(WebView view) {
+        if (view == null) return;
+        loadingOfflineFallback = true;
+        showingOfflineFallback = false;
+        view.stopLoading();
+        view.loadDataWithBaseURL(null, buildOfflineFallbackHtml(), "text/html", "utf-8", null);
+    }
+
+    /** CODEPULSE styled offline page used when the cached site shell is not available. */
+    private String buildOfflineFallbackHtml() {
+        String stamp = store == null ? "" : store.lastSync();
+        if (stamp == null) stamp = "";
+        String stampJs = JSONObject.quote(stamp).replace("</", "<\\/");
+        String retryJs = JSONObject.quote(siteRoot + "/");
+        StringBuilder h = new StringBuilder();
+        h.append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
+        h.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        h.append("<title>CODEPULSE - Offline</title><style>");
+        h.append("*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#0a0c0b;color:#eef4ef;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}");
+        h.append("body{min-height:100vh;display:flex;flex-direction:column}");
+        h.append(".bar{height:32px;flex:0 0 32px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;font-size:11px;font-weight:600;color:#dbb264;background:rgba(219,178,100,.14);border-bottom:1px solid rgba(255,255,255,.075);white-space:nowrap;overflow:hidden}");
+        h.append(".bar svg{flex:0 0 auto}.bar .sync{opacity:.8;overflow:hidden;text-overflow:ellipsis}");
+        h.append("main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 24px 64px;text-align:center;background:radial-gradient(700px 320px at 50% 0%,rgba(25,195,125,.10),transparent 62%)}");
+        h.append(".logo{width:72px;height:72px;border-radius:18px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35),0 0 0 1px rgba(25,195,125,.22)}");
+        h.append(".logo svg{display:block;width:100%;height:100%}");
+        h.append(".eyebrow{margin:20px 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#7a877f}");
+        h.append("h1{margin:0;font-size:26px;line-height:1.2;font-weight:650;letter-spacing:-.02em}");
+        h.append("p.sub{max-width:360px;margin:12px 0 0;font-size:13px;line-height:1.65;color:#a6b2aa}");
+        h.append("button{appearance:none;border:1px solid rgba(25,195,125,.35);background:#129a62;color:#fff;font:inherit;font-size:13px;font-weight:600;border-radius:10px;padding:10px 22px;margin-top:22px}");
+        h.append("button:active{transform:translateY(1px)}");
+        h.append("p.hint{max-width:320px;margin:16px 0 0;font-size:11px;line-height:1.6;color:#7a877f}");
+        h.append("</style></head><body>");
+        h.append("<div class=\"bar\" role=\"status\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h.01\"/><path d=\"M8.5 16.429a5 5 0 017 0\"/><path d=\"M5 12.859a10 10 0 015.17-2.69\"/><path d=\"M19 12.859a10 10 0 00-2.007-1.523\"/><path d=\"M2 8.82a15 15 0 014.177-2.643\"/><path d=\"M22 8.82a15 15 0 00-11.288-3.764\"/><path d=\"M2 2l20 20\"/></svg>");
+        h.append("<span>You are offline</span><span class=\"sync\" id=\"sync\"></span></div>");
+        h.append("<main><div class=\"logo\" aria-hidden=\"true\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">");
+        h.append("<defs><linearGradient id=\"cp-grad\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#2ee29a\"/><stop offset=\"0.55\" stop-color=\"#19c37d\"/><stop offset=\"1\" stop-color=\"#0b7f50\"/></linearGradient>");
+        h.append("<linearGradient id=\"cp-shine\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.28\"/><stop offset=\"0.5\" stop-color=\"#ffffff\" stop-opacity=\"0\"/></linearGradient></defs>");
+        h.append("<rect width=\"64\" height=\"64\" rx=\"16\" fill=\"url(#cp-grad)\"/><rect x=\"1\" y=\"1\" width=\"62\" height=\"30\" rx=\"15\" fill=\"url(#cp-shine)\"/>");
+        h.append("<path d=\"M45 18.5A19 19 0 1 0 45 45.5\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"5.4\" stroke-linecap=\"round\"/>");
+        h.append("<path d=\"M15 32h9.5l4.2-8.5 6.2 17 4.1-8.5H50\" fill=\"none\" stroke=\"#06301f\" stroke-width=\"3.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></div>");
+        h.append("<p class=\"eyebrow\">CODEPULSE</p><h1>You are offline</h1>");
+        h.append("<p class=\"sub\">CODEPULSE cannot reach the server right now. Check your internet connection and try again.</p>");
+        h.append("<button id=\"retry\" type=\"button\">Try again</button>");
+        h.append("<p class=\"hint\">Pages from your last sync open automatically when they are cached.</p></main>");
+        h.append("<script>(function(){var stamp=").append(stampJs).append(";var retry=").append(retryJs).append(";");
+        h.append("try{var box=document.getElementById('sync');if(stamp){var d=new Date(stamp);var text=isNaN(d.getTime())?stamp:d.toLocaleString('en-US');box.textContent=' \\u00b7 Data from the last sync: '+text;}}catch(e){}");
+        h.append("document.getElementById('retry').addEventListener('click',function(){location.href=retry;});");
+        h.append("})();</script></body></html>");
+        return h.toString();
+    }
+
     // ---------- SyncManager.Host ----------
 
     @Override
     public void evalJs(String script) {
         if (web == null || script == null) return;
         web.evaluateJavascript(script, null);
-    }
-
-    @Override
-    public void showOfflinePage(String html) {
-        if (web == null || html == null) return;
-        loadingOfflinePage = true;
-        showingOffline = true;
-        offlineByFailure = true;
-        main.removeCallbacks(showOfflineRunnable);
-        web.loadDataWithBaseURL(siteRoot + "/", html, "text/html", "utf-8", null);
-        updateBars();
     }
 
     @Override
@@ -512,32 +563,8 @@ public class MainActivity extends Activity implements SyncManager.Host {
     }
 
     @Override
-    public boolean isShowingOffline() {
-        return showingOffline;
-    }
-
-    @Override
-    public void reloadSite() {
-        navFromOffline();
-    }
-
-    @Override
     public void openAssetUrl(String route) {
         navigateTo(route);
-    }
-
-    private void navFromOffline() {
-        String target = (lastSiteUrl != null && !lastSiteUrl.isEmpty() && isInternal(lastSiteUrl)) ? lastSiteUrl : siteRoot + "/";
-        offlineByFailure = false;
-        showingOffline = false;
-        loadingOfflinePage = false;
-        if (web != null) web.loadUrl(target);
-        updateBars();
-    }
-
-    private void showOfflinePage() {
-        if (web == null) return;
-        showOfflinePage(sync.buildOfflineHtml());
     }
 
     // ---------- navigation ----------
@@ -570,28 +597,35 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private void navigateTo(String routeOrUrl) {
         if (routeOrUrl == null || routeOrUrl.isEmpty()) return;
         String target = routeOrUrl.startsWith("/") ? siteRoot + routeOrUrl : routeOrUrl;
-        if (!networkAvailable && store.getBool("offline_sync", true) && store.hasData()) {
-            showOfflinePage();
-            return;
-        }
         offlineByFailure = false;
-        showingOffline = false;
-        loadingOfflinePage = false;
+        mainFrameError = false;
+        loadingOfflineFallback = false;
+        showingOfflineFallback = false;
         if (web != null) web.loadUrl(target);
         updateBars();
     }
 
     private void onNetworkChanged() {
-        updateBars();
         if (networkAvailable) {
+            boolean hadFallback = showingOfflineFallback || loadingOfflineFallback;
             offlineByFailure = false;
-            if (showingOffline) navFromOffline();
+            mainFrameError = false;
+            loadingOfflineFallback = false;
+            showingOfflineFallback = false;
+            updateBars();
+            if (web != null) {
+                if (hadFallback) {
+                    web.loadUrl(isInternal(lastSiteUrl) ? lastSiteUrl : siteRoot + "/");
+                } else {
+                    web.reload();
+                }
+            }
             sync.poll();
             if (store.getBool("offline_sync", true)) sync.sync(null);
         } else {
             offlineByFailure = false;
+            mainFrameError = false;
             updateBars();
-            if (store.getBool("offline_sync", true) && store.hasData() && !showingOffline) showOfflinePage();
         }
     }
 
@@ -723,6 +757,11 @@ public class MainActivity extends Activity implements SyncManager.Host {
     // ---------- bridge ----------
 
     private class Host {
+        @JavascriptInterface
+        public String getOfflineCache() {
+            return store.buildApiCacheJson();
+        }
+
         @JavascriptInterface
         public void postMessage(final String json) {
             main.post(new Runnable() {
@@ -864,16 +903,12 @@ public class MainActivity extends Activity implements SyncManager.Host {
                 sync.sync(new SyncManager.Callback() {
                     @Override
                     public void onDone() {
-                        if (showingOffline && networkAvailable) {
-                            updateBars();
-                            navFromOffline();
-                        }
                         respondOk(id, buildState());
                     }
                 });
             } else if ("clearCache".equals(method)) {
                 sync.clearCache();
-                if (showingOffline) showOfflinePage();
+                evalJs("try{localStorage.removeItem('codepulse_api_cache_v1');}catch(e){}");
                 respondOk(id, buildState());
             } else if ("requestNotificationPermission".equals(method)) {
                 notifier.requestPermission(MainActivity.this);
@@ -921,8 +956,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private void handleShortcut(String name) {
         if (web == null || name == null) return;
         if ("reload".equals(name)) {
-            if (showingOffline) showOfflinePage();
-            else web.reload();
+            web.reload();
         } else if ("back".equals(name)) {
             if (web.canGoBack()) web.goBack();
         } else if ("forward".equals(name)) {
@@ -950,7 +984,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack() && !showingOffline) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack()) {
             web.goBack();
             return true;
         }
@@ -1062,11 +1096,18 @@ public class MainActivity extends Activity implements SyncManager.Host {
         s.append("window.__cpPollData = async function(needContests){\n");
         s.append("  var prefs = JSON.parse(await window.__cpApi('GET', '/notifications/preferences/', ''));\n");
         s.append("  if (prefs.status !== 200) return JSON.stringify({ok:false, status:prefs.status, noSession:!!prefs.noSession, error:prefs.error || ''});\n");
-        s.append("  var list = JSON.parse(await window.__cpApi('GET', '/notifications/?is_read=false&page_size=20&ordering=-created_at', ''));\n");
+        s.append("  var list = JSON.parse(await window.__cpApi('GET', '/notifications/?page_size=20&ordering=-created_at', ''));\n");
         s.append("  if (list.status !== 200) return JSON.stringify({ok:false, status:list.status, noSession:!!list.noSession, error:list.error || ''});\n");
-        s.append("  var contests = {status:204, body:'[]'};\n");
-        s.append("  if (needContests) contests = JSON.parse(await window.__cpApi('GET', '/contests/upcoming/', ''));\n");
-        s.append("  return JSON.stringify({ok:true, prefs:prefs.body, notifications:list.body, contests: contests.status === 200 ? contests.body : '[]'});\n");
+        s.append("  var contestsBody = '[]';\n");
+        s.append("  if (needContests) {\n");
+        s.append("    var merged = [];\n");
+        s.append("    var saved = JSON.parse(await window.__cpApi('GET', '/contests/upcoming/', ''));\n");
+        s.append("    if (saved.status === 200) { var a = JSON.parse(saved.body) || []; for (var i = 0; i < a.length; i++) { a[i].__cpSource = 'saved'; merged.push(a[i]); } }\n");
+        s.append("    var shared = JSON.parse(await window.__cpApi('GET', '/contests/platform-upcoming/', ''));\n");
+        s.append("    if (shared.status === 200) { var b = JSON.parse(shared.body) || []; for (var j = 0; j < b.length; j++) { b[j].__cpSource = 'platform'; merged.push(b[j]); } }\n");
+        s.append("    contestsBody = JSON.stringify(merged);\n");
+        s.append("  }\n");
+        s.append("  return JSON.stringify({ok:true, prefs:prefs.body, notifications:list.body, contests: contestsBody});\n");
         s.append("};\n");
         s.append("window.__cpPollCall = function(id, needContests){ window.__cpPollData(!!needContests).then(function(r){ post({id:id, method:'apiResult', args:{result:r}}); }).catch(function(e){ post({id:id, method:'apiResult', args:{result:JSON.stringify({ok:false, status:0, error:String(e && e.message || e)})}}); }); };\n");
         s.append("})();\n");

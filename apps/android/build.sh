@@ -24,8 +24,6 @@ export PATH="/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/sbin:/usr/local/b
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/classes" "$BUILD/dex" "$BUILD/assets" "$KEYSTORE_DIR" "$OUT"
-# Offline page shown when the device has no connection (shared template).
-cp "$ROOT/apps/shared/offline.html" "$BUILD/assets/offline.html"
 if [ -d "$HERE/assets" ]; then
   cp -r "$HERE/assets/." "$BUILD/assets/"
 fi
@@ -40,10 +38,6 @@ javac -source 8 -target 8 -Xlint:-options -classpath "$ANDROID_JAR" -d "$BUILD/c
 mapfile -t CLASSES < <(find "$BUILD/classes" -name '*.class')
 java -cp "$R8_JAR" com.android.tools.r8.D8 --release --min-api 21 --lib "$ANDROID_JAR" --output "$BUILD/dex" "${CLASSES[@]}"
 
-"$AAPT" package -f -M "$HERE/AndroidManifest.xml" -S "$HERE/res" -A "$BUILD/assets" -I "$ANDROID_JAR" -F "$BUILD/unaligned.apk"
-(cd "$BUILD/dex" && "$AAPT" add "$BUILD/unaligned.apk" classes.dex)
-"$ZIPALIGN" -f 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
-
 if [ ! -f "$KEYSTORE" ]; then
   if [ ! -f "$KEYPASS_FILE" ]; then
     python3 -c "import secrets; print(secrets.token_urlsafe(24))" > "$KEYPASS_FILE"
@@ -54,8 +48,56 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 
 PASS="$(cat "$KEYPASS_FILE")"
-"$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias codepulse \
-  --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --v4-signing-enabled false \
-  --out "$OUT/CODEPULSE-android.apk" "$BUILD/aligned.apk"
+
+build_apk() {
+  rm -f "$BUILD/unaligned.apk" "$BUILD/aligned.apk" "$OUT/CODEPULSE-android.apk"
+  head -c "$PAD_SIZE" /dev/urandom > "$BUILD/assets/cp_pack.dat"
+  "$AAPT" package -f -M "$HERE/AndroidManifest.xml" -S "$HERE/res" -A "$BUILD/assets" -I "$ANDROID_JAR" -F "$BUILD/unaligned.apk"
+  (cd "$BUILD/dex" && "$AAPT" add "$BUILD/unaligned.apk" classes.dex)
+  "$ZIPALIGN" -f 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
+  # The signer aligns entries to 4 KiB, so a ZIP comment fills the small remainder.
+  python3 - "$BUILD/aligned.apk" "$COMMENT_SIZE" <<'PYEOF'
+import struct, sys
+path, size = sys.argv[1], int(sys.argv[2])
+data = bytearray(open(path, "rb").read())
+eocd = data.rfind(b"PK\x05\x06")
+if eocd < 0 or len(data) - eocd < 22:
+    sys.exit("aligned APK has no EOCD record")
+old_len = struct.unpack_from("<H", data, eocd + 20)[0]
+if old_len:
+    del data[eocd + 22:eocd + 22 + old_len]
+struct.pack_into("<H", data, eocd + 20, size)
+if size:
+    data.extend(b"\0" * size)
+open(path, "wb").write(data)
+PYEOF
+  "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias codepulse \
+    --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --v4-signing-enabled false \
+    --out "$OUT/CODEPULSE-android.apk" "$BUILD/aligned.apk"
+}
+
+# Pad the signed APK to 16 MiB with an inert asset and a small ZIP comment.
+TARGET_SIZE=$((16 * 1024 * 1024))
+PAD_SIZE=$((TARGET_SIZE - 70000))
+COMMENT_SIZE=0
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  build_apk
+  ACTUAL_SIZE=$(stat -c%s "$OUT/CODEPULSE-android.apk")
+  echo "APK size attempt $attempt: pad=$PAD_SIZE comment=$COMMENT_SIZE size=$ACTUAL_SIZE target=$TARGET_SIZE"
+  if [ "$ACTUAL_SIZE" -eq "$TARGET_SIZE" ]; then break; fi
+  DIFF=$((TARGET_SIZE - ACTUAL_SIZE))
+  if [ "$DIFF" -lt 0 ]; then
+    PAD_SIZE=$((PAD_SIZE + DIFF - 4096))
+    COMMENT_SIZE=0
+  else
+    COMMENT_SIZE=$((COMMENT_SIZE + DIFF))
+  fi
+  if [ "$PAD_SIZE" -le 0 ] || [ "$COMMENT_SIZE" -gt 65535 ]; then
+    echo "Cannot reach the APK target size" >&2
+    exit 1
+  fi
+done
+ACTUAL_SIZE=$(stat -c%s "$OUT/CODEPULSE-android.apk")
+if [ "$ACTUAL_SIZE" -ne "$TARGET_SIZE" ]; then echo "APK is $ACTUAL_SIZE bytes, expected $TARGET_SIZE" >&2; exit 1; fi
 "$APKSIGNER" verify --verbose "$OUT/CODEPULSE-android.apk"
 ls -l "$OUT/CODEPULSE-android.apk"

@@ -193,39 +193,6 @@ public class NativeStore {
         }
     }
 
-    /** JSON object with cached API responses plus problem overrides, as text. */
-    public synchronized String buildOfflineDataJson() {
-        JSONObject out = new JSONObject();
-        String[] keys = {"overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs"};
-        for (String key : keys) {
-            String raw = cacheData.optString(key, "");
-            if (raw.isEmpty()) continue;
-            try {
-                out.put(key, new JSONObject(raw));
-            } catch (JSONException e) {
-                // Skip a value that is not a JSON object; arrays are wrapped below.
-                try {
-                    out.put(key, new JSONArray(raw));
-                } catch (JSONException ignored) {
-                    // Skip.
-                }
-            }
-        }
-        try {
-            // Values were stored as raw text; rebuild them faithfully when they are objects or arrays.
-            for (String key : keys) {
-                String raw = cacheData.optString(key, "");
-                if (raw.isEmpty()) continue;
-                Object parsed = parseAny(raw);
-                if (parsed != null) out.put(key, parsed);
-            }
-            if (overrides.length() > 0) out.put("problem_overrides", overrides);
-        } catch (JSONException e) {
-            // Ignore.
-        }
-        return out.toString();
-    }
-
     static Object parseAny(String raw) {
         if (raw == null) return null;
         String text = raw.trim();
@@ -337,21 +304,32 @@ public class NativeStore {
         return body.toString();
     }
 
-    /** Short summaries for the offline page. */
-    public synchronized String queueSummariesJson() {
-        JSONArray out = new JSONArray();
-        for (int i = 0; i < queue.length(); i++) {
-            JSONObject item = queue.optJSONObject(i);
-            if (item == null) continue;
+    /** API cache entries for the website offline UI, keyed by API path. */
+    public synchronized String buildApiCacheJson() {
+        JSONObject out = new JSONObject();
+        if (lastSync == null || lastSync.isEmpty()) return out.toString();
+        String[][] defs = {
+                {"overview", "/overview/"},
+                {"plan", "/plan/"},
+                {"daily", "/daily/"},
+                {"problems", "/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at"},
+                {"learning_paths", "/learning/paths/"},
+                {"learning_progress", "/learning/progress/"},
+                {"profile", "/auth/profile/"},
+                {"prefs", "/notifications/preferences/"}
+        };
+        for (String[] def : defs) {
+            String raw = cacheData.optString(def[0], "");
+            if (raw.isEmpty()) continue;
+            Object parsed = parseAny(raw);
+            if (parsed == null) continue;
             try {
-                JSONObject row = new JSONObject();
-                row.put("id", item.optString("id"));
-                row.put("type", item.optString("type"));
-                String suffix = "problem_notes".equals(item.optString("type")) ? " - note" : " - bookmark";
-                row.put("label", item.optString("title") + suffix);
-                out.put(row);
+                JSONObject entry = new JSONObject();
+                entry.put("data", parsed);
+                entry.put("savedAt", lastSync);
+                out.put(def[1], entry);
             } catch (JSONException e) {
-                // Skip.
+                // Skip a value that cannot be encoded.
             }
         }
         return out.toString();

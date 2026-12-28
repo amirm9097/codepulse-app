@@ -1,14 +1,11 @@
 package app.codepulse.mobile;
 
-import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -19,11 +16,8 @@ import java.util.Map;
 public class SyncManager {
     public interface Host {
         void evalJs(String script);
-        void showOfflinePage(String html);
         void onSyncStateChanged();
         boolean isOnline();
-        boolean isShowingOffline();
-        void reloadSite();
         void openAssetUrl(String route);
     }
 
@@ -33,12 +27,10 @@ public class SyncManager {
 
     private static final String[] CACHE_KEYS = {"overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs"};
 
-    private final Context context;
     private final NativeStore store;
     private final Notifier notifier;
     private final Host host;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final String version;
     private final Map<String, Callback1> pending = new HashMap<>();
     private int sequence = 0;
     private final List<String> conflicts = new ArrayList<>();
@@ -50,12 +42,10 @@ public class SyncManager {
         void onResult(String raw);
     }
 
-    public SyncManager(Context context, NativeStore store, Notifier notifier, Host host, String version) {
-        this.context = context;
+    public SyncManager(NativeStore store, Notifier notifier, Host host) {
         this.store = store;
         this.notifier = notifier;
         this.host = host;
-        this.version = version;
     }
 
     public List<String> conflicts() {
@@ -104,7 +94,7 @@ public class SyncManager {
     // ---------- notification polling ----------
 
     public void poll() {
-        if (!host.isOnline() || host.isShowingOffline()) return;
+        if (!host.isOnline()) return;
         boolean needContests = store.getBool("notifications", true) && store.getBool("contest_reminders", true);
         call("window.__cpPollCall && window.__cpPollCall(__ID__," + (needContests ? "true" : "false") + ");", new Callback1() {
             @Override
@@ -282,7 +272,6 @@ public class SyncManager {
                 lastSyncError = "";
             }
             host.onSyncStateChanged();
-            if (host.isShowingOffline() && host.isOnline()) host.reloadSite();
         } catch (Exception e) {
             synchronized (this) {
                 lastSyncError = "The server sent invalid data. Cached data is unchanged.";
@@ -298,34 +287,5 @@ public class SyncManager {
             lastSyncError = "";
         }
         host.onSyncStateChanged();
-    }
-
-    // ---------- offline page ----------
-
-    public String buildOfflineHtml() {
-        String template = "";
-        try {
-            InputStream input = context.getAssets().open("offline.html");
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = input.read(buffer)) > 0) out.write(buffer, 0, read);
-            input.close();
-            template = new String(out.toByteArray(), "UTF-8");
-        } catch (Exception e) {
-            return "<!DOCTYPE html><html><body style='background:#080b09;color:#e8f3ec;font-family:sans-serif;padding:24px'>" +
-                    "<h2>CODEPULSE Offline</h2><p>Offline data is not available on this device yet.</p></body></html>";
-        }
-        String lang = "fa".equals(store.getString("language", "en")) ? "fa" : "en";
-        String data = store.buildOfflineDataJson().replace("</", "<\\/");
-        String queue = store.queueSummariesJson().replace("</", "<\\/");
-        String lastSync = store.lastSync();
-        return template
-                .replace("__LANG__", lang)
-                .replace("__DIR__", "fa".equals(lang) ? "rtl" : "ltr")
-                .replace("__VERSION__", version)
-                .replace("__LAST_SYNC__", lastSync == null ? "" : lastSync.replace("'", ""))
-                .replace("__DATA_JSON__", data)
-                .replace("__QUEUE_JSON__", queue);
     }
 }

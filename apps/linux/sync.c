@@ -1,5 +1,4 @@
 #include "app.h"
-#include "offline_html.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -51,7 +50,7 @@ static char *route_for(const char *kind, const char *url)
 static gboolean in_quiet_hours(App *app, const JVal *prefs, const char *kind)
 {
     (void)app;
-    if (kind != NULL && strcmp(kind, "account") == 0) return FALSE;
+    if (kind != NULL && (strcmp(kind, "account") == 0 || strcmp(kind, "system") == 0)) return FALSE;
     JVal *start = j_get(prefs, "quiet_start");
     JVal *end = j_get(prefs, "quiet_end");
     if (start == NULL || end == NULL || start->type != J_NUM || end->type != J_NUM) return FALSE;
@@ -111,13 +110,6 @@ static void on_poll_result(App *app, const char *raw, gpointer data)
             if (settings_seen_has(app, "notification_ids", id_buf)) continue;
             settings_seen_add(app, "notification_ids", id_buf, 500);
             if (first_poll) continue;
-            const char *created_raw = j_str(item, "created_at", "");
-            GDateTime *created = parse_iso(created_raw);
-            if (created != NULL && baseline != NULL && g_date_time_compare(created, baseline) <= 0) {
-                if (created != NULL) g_date_time_unref(created);
-                continue;
-            }
-            if (created != NULL) g_date_time_unref(created);
             if (!notifications_on) continue;
             const char *kind = j_str(item, "kind", "");
             const char *url = j_str(item, "url", "");
@@ -150,7 +142,8 @@ static void on_poll_result(App *app, const char *raw, gpointer data)
                 : until <= 3 * 60 * 60 * G_TIME_SPAN_SECOND ? 1
                 : 0;
             int id = j_int(contest, "id", 0);
-            char *key = g_strdup_printf("contest:%d:%s%s", id, start_raw,
+            const char *source = j_str(contest, "__cpSource", "saved");
+            char *key = g_strdup_printf("contest:%s:%d:%s%s", source, id, start_raw,
                 window == 0 ? ":1d" : window == 1 ? ":3h" : "");
             if (!settings_seen_has(app, "contest_keys", key)) {
                 settings_seen_add(app, "contest_keys", key, 300);
@@ -218,13 +211,14 @@ static void on_poll_result(App *app, const char *raw, gpointer data)
 
 void poll_start(App *app)
 {
-    if (app->web == NULL || app->showing_offline || !app->online) return;
+    if (app->web == NULL || !app->online) return;
     gboolean need_contests = settings_bool(app, "notifications", TRUE) && settings_bool(app, "contest_reminders", TRUE);
     js_call_poll(app, need_contests, on_poll_result, NULL);
 }
 
 static void sync_finish(SyncContext *ctx, gboolean success, const char *error, gboolean refresh_cache)
 {
+    (void)refresh_cache;
     App *app = ctx->app;
     g_free(app->last_sync_error);
     app->last_sync_error = success ? g_strdup("") : g_strdup(error != NULL ? error : "Synchronization failed.");
@@ -245,9 +239,6 @@ static void sync_finish(SyncContext *ctx, gboolean success, const char *error, g
         app_notify(app, L(app, "Sync conflict", "تعارض همگام‌سازی"),
             list->str, "");
         g_string_free(list, TRUE);
-    }
-    if (success && refresh_cache && app->showing_offline && app->network_available) {
-        navigate_to(app, app->last_site_url != NULL && *app->last_site_url != '\0' ? app->last_site_url : app->site_root);
     }
     update_bars(app);
     if (ctx->respond_id != NULL) respond_bridge(app, ctx->respond_id, TRUE, build_state_json(app), NULL);
@@ -297,6 +288,9 @@ static void on_sync_collect(App *app, const char *raw, gpointer data)
     cache_set_last_sync(app, stamp);
     g_free(stamp);
     cache_save(app);
+    char *cache_script = build_cache_script(app);
+    if (cache_script != NULL && *cache_script != '\0') js_eval(app, cache_script);
+    g_free(cache_script);
     sync_finish(ctx, TRUE, NULL, TRUE);
     j_free(root);
 }
@@ -390,96 +384,3 @@ void sync_start(App *app, const char *respond_id)
     }
 }
 
-static char *replace_all(const char *source, const char *needle, const char *value)
-{
-    if (source == NULL) return g_strdup("");
-    GString *out = g_string_new(NULL);
-    const char *p = source;
-    gsize needle_len = strlen(needle);
-    while (TRUE) {
-        const char *hit = strstr(p, needle);
-        if (hit == NULL) { g_string_append(out, p); break; }
-        g_string_append_len(out, p, hit - p);
-        g_string_append(out, value != NULL ? value : "");
-        p = hit + needle_len;
-    }
-    return g_string_free(out, FALSE);
-}
-
-static char *build_offline_data_json(App *app)
-{
-    GString *out = g_string_new("{");
-    const char *keys[] = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs" };
-    int count = 0;
-    for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
-        char *raw = cache_get(app, keys[i]);
-        if (raw == NULL || *raw == '\0') { g_free(raw); continue; }
-        char *quoted = json_quote(keys[i]);
-        if (count > 0) g_string_append_c(out, ',');
-        g_string_append_printf(out, "%s:%s", quoted, raw);
-        g_free(quoted);
-        g_free(raw);
-        count++;
-    }
-    gsize n = 0;
-    char **all = g_key_file_get_keys(app->cache, "data", &n, NULL);
-    if (all != NULL) {
-        int overrides = 0;
-        for (gsize i = 0; i < n; i++) {
-            if (!g_str_has_prefix(all[i], "problem_")) continue;
-            char *raw = cache_get(app, all[i]);
-            if (raw == NULL) continue;
-            if (overrides == 0) {
-                if (count > 0) g_string_append_c(out, ',');
-                g_string_append(out, "\"problem_overrides\":{");
-                count++;
-            } else {
-                g_string_append_c(out, ',');
-            }
-            char *quoted = json_quote(all[i] + 8);
-            g_string_append_printf(out, "%s:%s", quoted, raw);
-            g_free(quoted);
-            g_free(raw);
-            overrides++;
-        }
-        if (overrides > 0) g_string_append_c(out, '}');
-        g_strfreev(all);
-    }
-    g_string_append_c(out, '}');
-    if (count == 0) {
-        g_string_free(out, TRUE);
-        return g_strdup("{}");
-    }
-    return g_string_free(out, FALSE);
-}
-
-void show_offline_page(App *app)
-{
-    if (app->web == NULL) return;
-    char *data_raw = build_offline_data_json(app);
-    char *queue_raw = queue_summaries_json(app);
-    // Keep embedded JSON from closing the inline script tag.
-    char *data = replace_all(data_raw, "</", "<\\/");
-    char *queue_json = replace_all(queue_raw, "</", "<\\/");
-    g_free(data_raw);
-    g_free(queue_raw);
-    char *last_sync = cache_last_sync(app);
-    const char *lang = (app->language != NULL && strcmp(app->language, "fa") == 0) ? "fa" : "en";
-    char *html = replace_all(OFFLINE_HTML_TEMPLATE, "__LANG__", lang);
-    char *step = replace_all(html, "__DIR__", strcmp(lang, "fa") == 0 ? "rtl" : "ltr"); g_free(html);
-    html = replace_all(step, "__VERSION__", CP_VERSION); g_free(step);
-    step = replace_all(html, "__LAST_SYNC__", last_sync != NULL ? last_sync : ""); g_free(html);
-    html = replace_all(step, "__DATA_JSON__", data); g_free(step);
-    step = replace_all(html, "__QUEUE_JSON__", queue_json); g_free(html);
-    html = step;
-    g_free(data);
-    g_free(queue_json);
-    g_free(last_sync);
-    app->loading_offline = TRUE;
-    app->showing_offline = TRUE;
-    char *offline_base = g_strconcat(app->site_root, "/__offline__", NULL);
-    webkit_web_view_load_html(WEBKIT_WEB_VIEW(app->web), html, offline_base);
-    g_free(offline_base);
-    g_free(html);
-    update_bars(app);
-}

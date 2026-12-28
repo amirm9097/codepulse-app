@@ -13,23 +13,12 @@ rm -rf "$BUILD"
 mkdir -p "$BUILD/pkg/usr/bin" \
          "$BUILD/pkg/usr/share/applications" \
          "$BUILD/pkg/usr/share/icons/hicolor/256x256/apps" \
-         "$BUILD/pkg/usr/share/codepulse" \
          "$BUILD/pkg/DEBIAN" \
          "$OUT"
 
-# Embed the shared offline page template as a C string header.
-python3 - "$ROOT/apps/shared/offline.html" "$BUILD/offline_html.h" <<'PYEOF'
-import sys
-src, dst = sys.argv[1], sys.argv[2]
-text = open(src, encoding="utf-8").read()
-out = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-with open(dst, "w", encoding="utf-8") as handle:
-    handle.write('static const char *OFFLINE_HTML_TEMPLATE = "' + out + '";\n')
-PYEOF
-
 gcc -O2 -s -Wall -o "$BUILD/codepulse" \
   "$HERE/main.c" "$HERE/bridge.c" "$HERE/storage.c" "$HERE/sync.c" "$HERE/updater.c" "$HERE/notify.c" "$HERE/json.c" \
-  -I "$HERE" -I "$BUILD" \
+  -I "$HERE" \
   $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 gio-2.0) -lm
 
 cp "$BUILD/codepulse" "$BUILD/pkg/usr/bin/codepulse"
@@ -51,5 +40,23 @@ EOF
 dpkg-deb --build --root-owner-group "$BUILD/pkg" "$BUILD/codepulse.deb" >/dev/null
 cp "$BUILD/codepulse.deb" "$OUT/CODEPULSE-linux-x64.deb"
 rm -f "$OUT/CODEPULSE-linux-x64.tar.gz"
+
+# Pad the package to 8 MiB. dpkg-deb and dpkg read the ar members by size and ignore trailing bytes.
+TARGET_SIZE=$((8 * 1024 * 1024))
+python3 - "$OUT/CODEPULSE-linux-x64.deb" "$TARGET_SIZE" <<'PYEOF'
+import os, sys
+path, target = sys.argv[1], int(sys.argv[2])
+size = os.path.getsize(path)
+if size > target:
+    sys.exit("package is larger than the target size: %d > %d" % (size, target))
+if size < target:
+    with open(path, "ab") as handle:
+        remaining = target - size
+        chunk = b"\0" * (1024 * 1024)
+        while remaining > 0:
+            part = chunk[:remaining]
+            handle.write(part)
+            remaining -= len(part)
+PYEOF
 
 ls -l "$OUT/CODEPULSE-linux-x64.deb"

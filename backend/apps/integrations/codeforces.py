@@ -323,6 +323,39 @@ def problem_url(contest_id, index):
     return f"https://codeforces.com/{section}/{contest_id}/problem/{index}"
 
 
+def problemset_url(problemset, index):
+    """URL for a problem that is not part of a contest (for example acmsguru)."""
+    return f"https://codeforces.com/problemsets/{problemset}/problem/99999/{index}"
+
+
+def _problem_reference(problem):
+    """Return (external_id, url, catalog_key, contest_id) for a submission problem.
+
+    Codeforces returns contest and gym problems with contestId. Problems from
+    the ACM SGU problemset (problemsetName "acmsguru") have no contestId, but
+    they count toward the profile "solved for all time" total, so they are
+    kept with their own stable external id and URL.
+    """
+    if not isinstance(problem, dict):
+        return None
+    index = problem.get("index")
+    if not isinstance(index, str) or not index:
+        return None
+    contest_id = problem.get("contestId")
+    if isinstance(contest_id, int) and not isinstance(contest_id, bool):
+        return (
+            f"{contest_id}{index}",
+            problem_url(contest_id, index),
+            (contest_id, index),
+            contest_id,
+        )
+    problemset = problem.get("problemsetName")
+    if isinstance(problemset, str) and problemset.strip():
+        slug = problemset.strip().lower()
+        return (f"{slug}-{index}", problemset_url(slug, index), None, None)
+    return None
+
+
 def map_submissions(submissions, catalog=None):
     """Map submissions to one row per solved problem using the first acceptance."""
     catalog = catalog or {}
@@ -331,11 +364,11 @@ def map_submissions(submissions, catalog=None):
         if not isinstance(submission, dict) or submission.get("verdict") != "OK":
             continue
         problem = submission.get("problem") or {}
-        contest_id = problem.get("contestId")
-        index = problem.get("index")
-        if contest_id is None or not index:
+        reference = _problem_reference(problem)
+        if reference is None:
             continue
-        external_id = f"{contest_id}{index}"
+        external_id, url, catalog_key, contest_id = reference
+        index = problem.get("index")
         created = submission.get("creationTimeSeconds")
         if not isinstance(created, int):
             continue
@@ -343,7 +376,7 @@ def map_submissions(submissions, catalog=None):
         existing = solved.get(external_id)
         if existing and existing["solved_at"] <= solved_at:
             continue
-        official = catalog.get((contest_id, index), {})
+        official = catalog.get(catalog_key, {}) if catalog_key is not None else {}
         rating = official.get("rating", problem.get("rating"))
         if not isinstance(rating, int):
             rating = None
@@ -354,7 +387,7 @@ def map_submissions(submissions, catalog=None):
             "contest_id": contest_id,
             "index": index,
             "title": name,
-            "url": problem_url(contest_id, index),
+            "url": url,
             "difficulty": difficulty_for_rating(rating),
             "rating": rating,
             "topics": [tag for tag in tags if isinstance(tag, str)],

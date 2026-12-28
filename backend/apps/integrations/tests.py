@@ -58,6 +58,21 @@ class CodeforcesMappingTests(TestCase):
         self.assertEqual(parse_profile_solved_total(html), 70)
         self.assertIsNone(parse_profile_solved_total("<html>blocked</html>"))
 
+    def test_map_keeps_problems_without_contest_id(self):
+        submissions = [
+            {"verdict": "OK", "creationTimeSeconds": 200, "problem": {"problemsetName": "acmsguru", "index": "109", "name": "Magic of David Copperfield II", "tags": ["*special"]}},
+            {"verdict": "WRONG_ANSWER", "creationTimeSeconds": 150, "problem": {"problemsetName": "acmsguru", "index": "109", "name": "Magic of David Copperfield II"}},
+            {"verdict": "OK", "creationTimeSeconds": 100, "problem": {"contestId": 4, "index": "A", "name": "Watermelon", "rating": 800}},
+        ]
+        mapped = map_submissions(submissions)
+        self.assertEqual([item["external_id"] for item in mapped], ["4A", "acmsguru-109"])
+        special = mapped[1]
+        self.assertEqual(special["url"], "https://codeforces.com/problemsets/acmsguru/problem/99999/109")
+        self.assertEqual(special["difficulty"], "unknown")
+        self.assertIsNone(special["rating"])
+        self.assertIsNone(special["contest_id"])
+        self.assertEqual(special["solved_at"].timestamp(), 200)
+
     def test_difficulty_thresholds(self):
         self.assertEqual(difficulty_for_rating(800), "easy")
         self.assertEqual(difficulty_for_rating(1500), "medium")
@@ -132,6 +147,29 @@ class IntegrationAPITests(TestCase):
         self.assertEqual(response.data["record"]["problems_created"], 0)
         self.assertEqual(response.data["record"]["problems_updated"], 1)
         self.assertEqual(Problem.objects.filter(user=self.user).count(), 1)
+
+    @patch("apps.integrations.services.fetch_profile_solved_total", return_value=2)
+    @patch("apps.integrations.services.fetch_contest_catalog", return_value={})
+    @patch("apps.integrations.services.fetch_problem_catalog", return_value={})
+    @patch("apps.integrations.services.fetch_user_ratings", return_value=[])
+    @patch("apps.integrations.services.fetch_user_status")
+    @patch("apps.integrations.services.fetch_user_info", return_value={})
+    def test_sync_counts_problems_without_contest_id(self, info, status, ratings, catalog, contests, profile):
+        status.return_value = [
+            {"verdict": "OK", "creationTimeSeconds": 1_700_000_000, "problem": {"contestId": 10, "index": "A", "name": "Problem A", "tags": ["math"], "rating": 1200}},
+            {"verdict": "OK", "creationTimeSeconds": 1_700_000_100, "problem": {"problemsetName": "acmsguru", "index": "109", "name": "Magic of David Copperfield II", "tags": ["*special"]}},
+        ]
+        response = self.client.post(f"/api/integrations/{self.account.id}/sync/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["record"]["problems_created"], 2)
+        self.assertEqual(response.data["record"]["contests_synced"], 0)
+        special = Problem.objects.get(user=self.user, external_id="acmsguru-109")
+        self.assertEqual(special.url, "https://codeforces.com/problemsets/acmsguru/problem/99999/109")
+        self.assertEqual(special.status, Problem.Status.SOLVED)
+        self.assertIsNone(special.rating)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.metadata["solved_total"], 2)
+        self.assertEqual(self.account.metadata["profile_solved_total"], 2)
 
     @patch("apps.integrations.services.fetch_profile_solved_total", return_value=None)
     @patch("apps.integrations.services.fetch_problem_catalog", return_value={})

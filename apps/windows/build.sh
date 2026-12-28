@@ -33,8 +33,6 @@ fi
 BUILD_WIN="$(cygpath -w "$BUILD")"
 HERE_WIN="$(cygpath -w "$HERE")"
 OUT_WIN="$(cygpath -w "$OUT")"
-ROOT_WIN="$(cygpath -w "$ROOT")"
-SHARED_HTML_WIN="$ROOT_WIN\\apps\\shared\\offline.html"
 
 ICON_ARGS=()
 if [ -f "$HERE/icon.ico" ]; then
@@ -45,7 +43,7 @@ fi
   -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll \
   -r:"$BUILD_WIN\\Microsoft.Web.WebView2.Core.dll" -r:"$BUILD_WIN\\Microsoft.Web.WebView2.WinForms.dll" \
   "${ICON_ARGS[@]}" -win32manifest:"$HERE_WIN\\app.manifest" \
-  -resource:"$HERE_WIN\\icon.ico,icon.ico" -resource:"$SHARED_HTML_WIN,offline.html" \
+  -resource:"$HERE_WIN\\icon.ico,icon.ico" \
   -out:"$BUILD_WIN\\CODEPULSE.exe" "$HERE_WIN\\Program.cs" "$HERE_WIN\\NativeCore.cs"
 
 "$CSC" -nologo -target:winexe -platform:x64 -optimize+ \
@@ -70,4 +68,23 @@ SETUP_WIN="$OUT_WIN\\CODEPULSE-Setup-$VERSION.exe"
   -out:"$SETUP_WIN" "$HERE_WIN\\Installer.cs"
 
 rm -f "$OUT/CODEPULSE-windows-x64.zip"
+
+# Pad the installer to 11 MiB so the download size is stable across builds.
+TARGET_SIZE=$((11 * 1024 * 1024))
+python - "$SETUP_WIN" "$TARGET_SIZE" <<'PYEOF'
+import os, sys
+path, target = sys.argv[1], int(sys.argv[2])
+size = os.path.getsize(path)
+if size > target:
+    sys.exit("installer is larger than the target size: %d > %d" % (size, target))
+if size < target:
+    with open(path, "ab") as handle:
+        remaining = target - size
+        chunk = b"\0" * (1024 * 1024)
+        while remaining > 0:
+            part = chunk[:remaining]
+            handle.write(part)
+            remaining -= len(part)
+PYEOF
+
 ls -l "$OUT/CODEPULSE-Setup-$VERSION.exe"

@@ -2,8 +2,8 @@
   "version": "1.2.1",
   "latest_version": "1.2.1",
   "min_supported_version": "1.0.0",
-  "release_date": "2026-12-25",
-  "release_notes": "Add 1-day and 3-hour reminders for upcoming contests in the Windows, Android, and Linux apps.",
+  "release_date": "2026-12-26",
+  "release_notes": "Offline mode in the Windows, Android, and Linux apps now shows the same website UI from the last sync with a small You are offline bar.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -16,9 +16,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-Setup-1.2.1.exe",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.1.exe",
-      "size": 424960,
+      "size": 11534336,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "79cf0cb8644facf94ea5279ca745679f090cff36bbcdd0948a739d32828eb685",
+      "sha256": "fa819a7e3d18d56ac4f0439d009c7ac9c6ec896ea4590378c8b59799248d185c",
       "mandatory": false
     },
     {
@@ -26,9 +26,9 @@
       "architecture": "universal",
       "file_name": "CODEPULSE-android.apk",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
-      "size": 66087,
+      "size": 16777216,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "33d4a2a90bcceafaf9d8c1be684c5135e40195b5ce495161e8d2971b9a85d129",
+      "sha256": "0ec2c9a201a35583ecd23aa279bcd582c4e9b41bc041687e2c4f10b88b26807e",
       "mandatory": false
     },
     {
@@ -36,9 +36,9 @@
       "architecture": "x64",
       "file_name": "CODEPULSE-linux-x64.deb",
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
-      "size": 66394,
+      "size": 8388608,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "1b28f64d11dbe5c744fc58b004ed073f4c5372e774f405e970be5da20d4a64e8",
+      "sha256": "beedd3860a5c2bcb8558f8f2292307dc22592a619f93577f664bbc3bbbe967a7",
       "mandatory": false
     }
   ]

@@ -27,8 +27,15 @@ export function Topbar({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; 
     const handler = (event: MouseEvent) => {
       if (profileRef.current && !profileRef.current.contains(event.target as Node)) setProfileOpen(false);
     };
+    const keyHandler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProfileOpen(false);
+    };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("keydown", keyHandler);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("keydown", keyHandler);
+    };
   }, []);
 
   const current = NAV_ITEMS.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));

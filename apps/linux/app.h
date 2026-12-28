@@ -55,6 +55,11 @@ struct App {
     GtkWidget *window;
     GtkWidget *web;
     GtkWidget *bars;
+    GtkWidget *nav_bar;
+    GtkWidget *nav_home_btn;
+    GtkWidget *nav_back_btn;
+    GtkWidget *nav_forward_btn;
+    GtkWidget *nav_reload_btn;
     GtkWidget *offline_bar;
     GtkWidget *offline_label;
     GtkWidget *offline_sync_btn;
@@ -87,8 +92,6 @@ struct App {
     gboolean online;
     gboolean network_available;
     gboolean offline_by_failure;
-    gboolean showing_offline;
-    gboolean loading_offline;
     gboolean session_notice_shown;
     gboolean exiting;
     gboolean fullscreen;
@@ -172,7 +175,6 @@ void show_install_dialog(App *app);
 /* sync.c */
 void poll_start(App *app);
 void sync_start(App *app, const char *respond_id);
-void show_offline_page(App *app);
 
 /* codepulse.c */
 char *build_state_json(App *app);
@@ -188,6 +190,7 @@ void apply_startup_setting(App *app, gboolean enabled);
 void handle_shortcut(App *app, const char *name);
 void open_route_or_file(App *app, const char *route);
 char *build_user_script(App *app);
+char *build_cache_script(App *app);
 void bridge_on_script_message(WebKitUserContentManager *manager, WebKitJavascriptResult *result, gpointer data);
 
 #endif

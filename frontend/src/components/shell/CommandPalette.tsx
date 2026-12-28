@@ -62,6 +62,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return [...pages, ...problems, ...goals, ...contests];
   }, [query, results, t, isEnabled]);
 
+  useEffect(() => {
+    setActiveIndex((index) => Math.min(index, Math.max(0, flatItems.length - 1)));
+  }, [flatItems.length]);
+
   const go = useCallback((href: string) => {
     onClose();
     router.push(href);

@@ -8,6 +8,12 @@ export const API_BASE = (configuredApiBase || "http://127.0.0.1:8000/api").repla
 
 export const TOKEN_KEY = "codepulse_tokens";
 export const UNAUTHORIZED_EVENT = "codepulse:unauthorized";
+export const OFFLINE_EVENT = "codepulse:offline-change";
+const API_CACHE_KEY = "codepulse_api_cache_v1";
+const MAX_CACHE_ENTRIES = 80;
+
+type CachedResponse = { data: unknown; savedAt: string };
+type NativeCacheBridge = { getOfflineCache?: () => string };
 
 type Tokens = { access: string; refresh: string };
 type TokenPayload = { access?: unknown; refresh?: unknown; user?: unknown };
@@ -45,6 +51,100 @@ export function saveTokens(tokens: Tokens): void {
 
 export function clearTokens(): void {
   if (typeof window !== "undefined") localStorage.removeItem(TOKEN_KEY);
+}
+
+function parseCacheMap(raw: string | null): Record<string, CachedResponse> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, CachedResponse>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function readNativeApiCache(): Record<string, CachedResponse> {
+  if (typeof window === "undefined") return {};
+  try {
+    const host = (window as unknown as { CodePulseHost?: NativeCacheBridge; CodePulseNative?: NativeCacheBridge });
+    const getter = host.CodePulseHost?.getOfflineCache || host.CodePulseNative?.getOfflineCache;
+    if (!getter) return {};
+    return parseCacheMap(getter.call(host.CodePulseHost || host.CodePulseNative));
+  } catch {
+    return {};
+  }
+}
+
+function readApiCache(): Record<string, CachedResponse> {
+  if (typeof window === "undefined") return {};
+  let stored: Record<string, CachedResponse> = {};
+  try {
+    stored = parseCacheMap(localStorage.getItem(API_CACHE_KEY));
+  } catch {
+    stored = {};
+  }
+  const native = readNativeApiCache();
+  for (const [key, entry] of Object.entries(native)) {
+    if (!entry || typeof entry !== "object") continue;
+    const existing = stored[key];
+    if (!existing || String(entry.savedAt || "") > String(existing.savedAt || "")) stored[key] = entry;
+  }
+  return stored;
+}
+
+function clearApiCache(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(API_CACHE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function getLastSyncAt(): string | null {
+  const cache = readApiCache();
+  let latest = "";
+  for (const entry of Object.values(cache)) {
+    if (entry && typeof entry.savedAt === "string" && entry.savedAt > latest) latest = entry.savedAt;
+  }
+  return latest || null;
+}
+
+function notifyOffline(offline: boolean, savedAt?: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(OFFLINE_EVENT, { detail: { offline, lastSyncAt: savedAt ?? getLastSyncAt() } }),
+  );
+}
+
+function cacheApiResponse(path: string, data: unknown): void {
+  if (typeof window === "undefined") return;
+  const savedAt = new Date().toISOString();
+  try {
+    const cache = readApiCache();
+    cache[path] = { data, savedAt };
+    const entries = Object.entries(cache);
+    if (entries.length > MAX_CACHE_ENTRIES) {
+      entries.sort((a, b) => (a[1].savedAt || "").localeCompare(b[1].savedAt || ""));
+      for (const [key] of entries.slice(0, entries.length - MAX_CACHE_ENTRIES)) delete cache[key];
+    }
+    localStorage.setItem(API_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Ignore storage quota errors.
+  }
+  notifyOffline(false, savedAt);
+}
+
+function readCachedApiResponse(path: string): unknown | null {
+  const cache = readApiCache();
+  if (cache[path]) return cache[path].data;
+  const base = path.split("?")[0];
+  let best: CachedResponse | null = null;
+  for (const [key, entry] of Object.entries(cache)) {
+    if (!entry || key.split("?")[0] !== base) continue;
+    if (!best || String(entry.savedAt || "") > String(best.savedAt || "")) best = entry;
+  }
+  return best ? best.data : null;
 }
 
 export function getAccessToken(): string | null {
@@ -88,8 +188,8 @@ async function refreshAccessToken(): Promise<string | null> {
       });
       return payload.access;
     } catch {
-      // Keep a valid refresh token when the network is temporarily unavailable.
-      return null;
+      // Keep the refresh token when the network is temporarily unavailable.
+      throw new ApiError("Cannot reach the CODEPULSE server. Make sure the backend is running and try again.", 0);
     }
   })();
   try {
@@ -125,8 +225,7 @@ async function parseError(response: Response): Promise<ApiError> {
   return extractError(payload, response.status);
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+async function authorizedFetch(url: string, init: RequestInit = {}, allowRefresh = true): Promise<Response> {
   const makeRequest = (token: string | null) => {
     const headers = new Headers(init.headers);
     const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
@@ -144,12 +243,13 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError("Cannot reach the CODEPULSE server. Make sure the backend is running and try again.", 0);
   }
-  if (response.status === 401 && !path.startsWith("/token/")) {
+  if (response.status === 401 && allowRefresh) {
     const refreshed = await refreshAccessToken();
     if (refreshed) {
       try {
         response = await makeRequest(refreshed);
-      } catch {
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") throw error;
         throw new ApiError("Cannot reach the CODEPULSE server. Make sure the backend is running and try again.", 0);
       }
     } else {
@@ -157,9 +257,32 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       if (typeof window !== "undefined") window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
   }
+  return response;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+  const method = (init.method || "GET").toUpperCase();
+  const canUseCache = method === "GET" && !path.startsWith("/token/");
+  let response: Response;
+  try {
+    response = await authorizedFetch(url, init, !path.startsWith("/token/"));
+  } catch (error) {
+    if (canUseCache && error instanceof ApiError && error.status === 0) {
+      const cached = readCachedApiResponse(path);
+      if (cached !== null) {
+        notifyOffline(true);
+        return cached as T;
+      }
+    }
+    throw error;
+  }
   if (!response.ok) throw await parseError(response);
   if (response.status === 204 || response.status === 205) return undefined as T;
-  return response.json() as Promise<T>;
+  const data = (await response.json()) as T;
+  if (canUseCache) cacheApiResponse(path, data);
+  else if (method === "GET") notifyOffline(false);
+  return data;
 }
 
 export async function login(email: string, password: string): Promise<{ access: string; refresh: string; user: unknown }> {
@@ -180,6 +303,7 @@ export async function login(email: string, password: string): Promise<{ access: 
   if (typeof payload.access !== "string" || typeof payload.refresh !== "string") {
     throw new ApiError("The authentication server returned an invalid token response.", 500);
   }
+  clearApiCache();
   saveTokens({ access: payload.access, refresh: payload.refresh });
   return { access: payload.access, refresh: payload.refresh, user: payload.user };
 }
@@ -228,23 +352,18 @@ export async function logout(): Promise<void> {
     // Local sign-out must work even without the server.
   } finally {
     clearTokens();
+    clearApiCache();
   }
 }
 
 export async function downloadCalendar(): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/contests/calendar/`, {
-    headers: { Authorization: `Bearer ${getAccessToken() ?? ""}` },
-    cache: "no-store",
-  });
+  const response = await authorizedFetch(`${API_BASE}/contests/calendar/`);
   if (!response.ok) throw await parseError(response);
   return response.blob();
 }
 
 export async function downloadExport(): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/auth/export/`, {
-    headers: { Authorization: `Bearer ${getAccessToken() ?? ""}` },
-    cache: "no-store",
-  });
+  const response = await authorizedFetch(`${API_BASE}/auth/export/`);
   if (!response.ok) throw await parseError(response);
   return response.blob();
 }

@@ -5,7 +5,7 @@ Checks:
 - version.txt matches the manifest version.
 - Every platform package exists, has the manifest size and SHA-256.
 - Download URLs point to the CODEPULSE site under /downloads/.
-- Release downloads contain no inert padding files.
+- Release packages match their target download sizes (Windows 11 MB, Android 16 MB, Linux 8 MB).
 - No stale installer for another version is left in the downloads folder.
 
 Run after apps/make-manifest.py:
@@ -29,6 +29,7 @@ MANIFEST_PATH = os.path.join(DOWNLOAD_DIR, "update.json")
 VERSION_PATH = os.path.join(DOWNLOAD_DIR, "version.txt")
 ALLOWED_HOST = "codepulse-app-ten.vercel.app"
 REQUIRED_PLATFORMS = {"windows", "android", "linux"}
+TARGET_SIZES = {"windows": 11 * 1024 * 1024, "android": 16 * 1024 * 1024, "linux": 8 * 1024 * 1024}
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -78,35 +79,6 @@ def deb_entries(path):
             for member in tar.getmembers():
                 entries.append(member.name)
     return entries
-
-
-def check_padding(platform, path):
-    errors = []
-    if platform == "android":
-        with zipfile.ZipFile(path) as archive:
-            for name in archive.namelist():
-                if "padding" in name.lower():
-                    errors.append(f"APK contains padding entry: {name}")
-        with open(path, "rb") as handle:
-            raw = handle.read()
-        if b"padding.bin" in raw:
-            errors.append("APK bytes contain padding.bin")
-    elif platform == "linux":
-        for name in deb_entries(path):
-            if "padding" in name.lower():
-                errors.append(f"DEB contains padding entry: {name}")
-        with open(path, "rb") as handle:
-            raw = handle.read()
-        for marker in (b"padding.bin", b"padding.dat"):
-            if marker in raw:
-                errors.append(f"DEB bytes contain {marker.decode()}")
-    elif platform == "windows":
-        with open(path, "rb") as handle:
-            raw = handle.read()
-        for marker in (b"padding.dat", b"padding.bin"):
-            if marker in raw:
-                errors.append(f"EXE bytes contain {marker.decode()}")
-    return errors
 
 
 def main():
@@ -168,7 +140,9 @@ def main():
             actual_sha = hashlib.sha256(handle.read()).hexdigest()
         if actual_sha != sha:
             errors.append(f"{platform}: sha256 {actual_sha} != manifest {sha}")
-        errors.extend(f"{platform}: {message}" for message in check_padding(platform, path))
+        target_size = TARGET_SIZES.get(platform)
+        if target_size is not None and size != target_size:
+            errors.append(f"{platform}: size {size} != target size {target_size}")
 
     missing = REQUIRED_PLATFORMS - set(seen)
     if missing:
@@ -190,7 +164,7 @@ def main():
         package = seen[platform]
         print(f"  {platform} ({package.get('architecture')}): {package.get('file_name')} "
               f"{package.get('size')} bytes sha256={package.get('sha256')[:12]}...")
-    print("  no padding entries; version.txt, sizes, SHA-256 and URLs match")
+    print("  target sizes, version.txt, SHA-256 and URLs match")
     return 0
 
 

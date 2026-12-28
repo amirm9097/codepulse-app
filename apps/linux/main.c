@@ -77,23 +77,24 @@ void navigate_to(App *app, const char *route_or_url)
     char *target = g_str_has_prefix(route_or_url, "/")
         ? g_strconcat(app->site_root, route_or_url, NULL)
         : g_strdup(route_or_url);
-    if (!app->network_available && settings_bool(app, "offline_sync", TRUE) && cache_has_data(app)) {
-        g_free(target);
-        show_offline_page(app);
-        return;
-    }
     app->offline_by_failure = FALSE;
-    app->showing_offline = FALSE;
-    app->loading_offline = FALSE;
     webkit_web_view_load_uri(WEBKIT_WEB_VIEW(app->web), target);
     g_free(target);
+}
+
+static void update_nav_buttons(App *app)
+{
+    if (app->nav_back_btn == NULL || app->web == NULL) return;
+    WebKitWebView *web = WEBKIT_WEB_VIEW(app->web);
+    gtk_widget_set_sensitive(app->nav_back_btn, webkit_web_view_can_go_back(web));
+    gtk_widget_set_sensitive(app->nav_forward_btn, webkit_web_view_can_go_forward(web));
 }
 
 void update_bars(App *app)
 {
     app->online = app->network_available && !app->offline_by_failure;
     if (app->offline_bar == NULL) return;
-    if (app->online) {
+    if (app->online || !app->offline_by_failure) {
         gtk_widget_hide(app->offline_bar);
         return;
     }
@@ -210,22 +211,9 @@ static void on_language_done(GObject *source, GAsyncResult *res, gpointer data)
 static void on_load_changed(WebKitWebView *web, WebKitLoadEvent event, gpointer data)
 {
     App *app = data;
+    update_nav_buttons(app);
     if (event != WEBKIT_LOAD_FINISHED) return;
     const char *uri = webkit_web_view_get_uri(web);
-    char *offline_marker = g_strconcat(app->site_root, "/__offline__", NULL);
-    gboolean is_offline_uri = uri != NULL && g_str_has_prefix(uri, offline_marker);
-    g_free(offline_marker);
-    if (is_offline_uri) {
-        app->loading_offline = FALSE;
-        app->showing_offline = TRUE;
-        app->offline_by_failure = TRUE;
-        // Data pages skip document-start scripts; inject the bridge once more.
-        js_eval(app, app->user_script_source);
-        update_bars(app);
-        return;
-    }
-    if (app->loading_offline) return;
-    app->showing_offline = FALSE;
     app->offline_by_failure = FALSE;
     if (uri != NULL && g_str_has_prefix(uri, app->site_root)) {
         g_free(app->last_site_url);
@@ -233,6 +221,9 @@ static void on_load_changed(WebKitWebView *web, WebKitLoadEvent event, gpointer 
     }
     app->session_notice_shown = FALSE;
     update_bars(app);
+    char *cache_script = build_cache_script(app);
+    if (cache_script != NULL && *cache_script != '\0') js_eval(app, cache_script);
+    g_free(cache_script);
     webkit_web_view_evaluate_javascript(web,
         "(function(){try{return localStorage.getItem('codepulse_language')||'';}catch(e){return '';}})()",
         -1, NULL, NULL, NULL, on_language_done, app);
@@ -243,29 +234,14 @@ static void on_load_changed(WebKitWebView *web, WebKitLoadEvent event, gpointer 
     }
 }
 
-static gboolean show_offline_idle(gpointer data)
-{
-    App *app = data;
-    if (app->exiting || app->loading_offline) return G_SOURCE_REMOVE;
-    if (settings_bool(app, "offline_sync", TRUE) && cache_has_data(app)) show_offline_page(app);
-    return G_SOURCE_REMOVE;
-}
-
 static gboolean on_load_failed(WebKitWebView *web, WebKitLoadEvent event, gchar *uri, GError *error, gpointer data)
 {
     (void)web; (void)event; (void)uri;
     App *app = data;
-    if (app->loading_offline || app->showing_offline) return FALSE;
-    char *offline_marker = g_strconcat(app->site_root, "/__offline__", NULL);
-    gboolean is_offline_uri = uri != NULL && g_str_has_prefix(uri, offline_marker);
-    g_free(offline_marker);
-    if (is_offline_uri) return FALSE;
     if (error != NULL && error->code == WEBKIT_NETWORK_ERROR_CANCELLED) return FALSE;
     if (app->exiting) return FALSE;
     app->offline_by_failure = TRUE;
     update_bars(app);
-    // Let the failed load finish before the offline page starts, so its load events stay separate.
-    if (settings_bool(app, "offline_sync", TRUE) && cache_has_data(app)) g_idle_add(show_offline_idle, app);
     return TRUE;
 }
 
@@ -276,8 +252,7 @@ static void on_web_process_terminated(WebKitWebView *web, WebKitWebProcessTermin
     if (app->exiting) return;
     show_notice_bar(app, L(app, "CODEPULSE recovered", "کدپالس بازیابی شد"),
         L(app, "The page was reloaded after a display problem.", "صفحه پس از مشکل نمایش دوباره بارگذاری شد."), "");
-    if (app->showing_offline) show_offline_page(app);
-    else webkit_web_view_reload(web);
+    webkit_web_view_reload(web);
 }
 
 static void on_download_finished(WebKitDownload *download, gpointer data)
@@ -351,6 +326,46 @@ static void on_notice_close(GtkButton *button, gpointer data)
     notice_bar_hide(data);
 }
 
+static void on_nav_home(GtkButton *button, gpointer data)
+{
+    (void)button;
+    App *app = data;
+    navigate_to(app, app->site_root);
+}
+
+static void on_nav_back(GtkButton *button, gpointer data)
+{
+    (void)button;
+    App *app = data;
+    WebKitWebView *web = WEBKIT_WEB_VIEW(app->web);
+    if (webkit_web_view_can_go_back(web)) webkit_web_view_go_back(web);
+    update_nav_buttons(app);
+}
+
+static void on_nav_forward(GtkButton *button, gpointer data)
+{
+    (void)button;
+    App *app = data;
+    WebKitWebView *web = WEBKIT_WEB_VIEW(app->web);
+    if (webkit_web_view_can_go_forward(web)) webkit_web_view_go_forward(web);
+    update_nav_buttons(app);
+}
+
+static void on_nav_reload(GtkButton *button, gpointer data)
+{
+    (void)button;
+    App *app = data;
+    if (app->web == NULL) return;
+    webkit_web_view_reload(WEBKIT_WEB_VIEW(app->web));
+}
+
+static void on_uri_changed(WebKitWebView *web, GParamSpec *pspec, gpointer data)
+{
+    (void)web;
+    (void)pspec;
+    update_nav_buttons(data);
+}
+
 static void on_offline_sync(GtkButton *button, gpointer data)
 {
     (void)button;
@@ -396,15 +411,12 @@ static void on_network_changed(GNetworkMonitor *monitor, gboolean available, gpo
     if (available) {
         app->offline_by_failure = FALSE;
         update_bars(app);
-        if (app->showing_offline) {
-            navigate_to(app, app->last_site_url != NULL && *app->last_site_url != '\0' ? app->last_site_url : app->site_root);
-        }
+        if (app->web != NULL) webkit_web_view_reload(WEBKIT_WEB_VIEW(app->web));
         poll_start(app);
         if (settings_bool(app, "offline_sync", TRUE)) sync_start(app, NULL);
     } else {
         app->offline_by_failure = FALSE;
         update_bars(app);
-        if (settings_bool(app, "offline_sync", TRUE) && cache_has_data(app)) show_offline_page(app);
     }
 }
 
@@ -636,6 +648,11 @@ int main(int argc, char **argv)
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_data(css,
         "window { background-color: #080b09; color: #e8f3ec; }\n"
+        "#nav-bar { background-color: #102019; border-bottom: 1px solid #1d2b23; }\n"
+        "#nav-brand { color: #4ade80; font-weight: 700; font-size: 14px; padding-right: 10px; }\n"
+        "#nav-bar button { color: #4ade80; background-image: none; background-color: #1b3a29; border: 1px solid #2d5a40; box-shadow: none; text-shadow: none; padding: 4px 10px; }\n"
+        "#nav-bar button:hover { background-color: #244d36; }\n"
+        "#nav-bar button:disabled { color: #4d6b5c; background-color: #14251c; }\n"
         "#offline-bar { background-color: #2b230d; }\n"
         "#offline-label { color: #e8c878; }\n"
         "#notice-bar { background-color: #12281b; }\n"
@@ -682,7 +699,26 @@ int main(int argc, char **argv)
     g_free(icon_path);
 
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    app->showing_offline = FALSE;
+
+    app->nav_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_set_name(app->nav_bar, "nav-bar");
+    gtk_container_set_border_width(GTK_CONTAINER(app->nav_bar), 8);
+    GtkWidget *nav_brand = gtk_label_new("CODEPULSE");
+    gtk_widget_set_name(nav_brand, "nav-brand");
+    gtk_box_pack_start(GTK_BOX(app->nav_bar), nav_brand, FALSE, FALSE, 0);
+    app->nav_home_btn = gtk_button_new_with_label(L(app, "Home", "خانه"));
+    g_signal_connect(app->nav_home_btn, "clicked", G_CALLBACK(on_nav_home), app);
+    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_home_btn, FALSE, FALSE, 0);
+    app->nav_back_btn = gtk_button_new_with_label(L(app, "Back", "عقب"));
+    g_signal_connect(app->nav_back_btn, "clicked", G_CALLBACK(on_nav_back), app);
+    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_back_btn, FALSE, FALSE, 0);
+    app->nav_forward_btn = gtk_button_new_with_label(L(app, "Forward", "جلو"));
+    g_signal_connect(app->nav_forward_btn, "clicked", G_CALLBACK(on_nav_forward), app);
+    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_forward_btn, FALSE, FALSE, 0);
+    app->nav_reload_btn = gtk_button_new_with_label(L(app, "Reload", "بارگذاری"));
+    g_signal_connect(app->nav_reload_btn, "clicked", G_CALLBACK(on_nav_reload), app);
+    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_reload_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), app->nav_bar, FALSE, FALSE, 0);
 
     app->notice_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_set_name(app->notice_bar, "notice-bar");
@@ -742,6 +778,7 @@ int main(int argc, char **argv)
     g_signal_connect(app->web, "decide-policy", G_CALLBACK(on_decide_policy), app);
     g_signal_connect(app->web, "create", G_CALLBACK(on_create), app);
     g_signal_connect(app->web, "notify::title", G_CALLBACK(on_title), app);
+    g_signal_connect(app->web, "notify::uri", G_CALLBACK(on_uri_changed), app);
     g_signal_connect(app->web, "load-changed", G_CALLBACK(on_load_changed), app);
     g_signal_connect(app->web, "load-failed", G_CALLBACK(on_load_failed), app);
     g_signal_connect(app->web, "web-process-terminated", G_CALLBACK(on_web_process_terminated), app);
@@ -757,7 +794,7 @@ int main(int argc, char **argv)
     if (settings_bool(app, "startup_on_login", FALSE)) apply_startup_setting(app, TRUE);
 
     webkit_web_view_load_uri(WEBKIT_WEB_VIEW(app->web), app->start_url);
-    app->notify_timer = g_timeout_add_seconds(60, on_notify_tick, app);
+    app->notify_timer = g_timeout_add_seconds(15, on_notify_tick, app);
     app->sync_timer = g_timeout_add_seconds(300, on_sync_tick, app);
     g_timeout_add_seconds(5, check_tray_embedded, app);
     g_timeout_add_seconds(4, on_auto_update_tick, app);
