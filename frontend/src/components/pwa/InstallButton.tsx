@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { hasNativeBridge } from "@/lib/native";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -50,7 +51,8 @@ export function InstallButton() {
     };
   }, []);
 
-  if (!deferred || installed) return null;
+  // Installed Windows, Linux, and Android apps already are the app; no install prompt is needed there.
+  if (!deferred || installed || hasNativeBridge()) return null;
 
   async function install() {
     if (!deferred) return;

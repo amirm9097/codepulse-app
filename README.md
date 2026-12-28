@@ -87,6 +87,8 @@ Frontend (`frontend/package.json`):
 | Leaderboard | Global, weekly, monthly, season, friends, and teams categories with achievement points and competitive rating |
 | Friends and groups | Friend search/requests/list and private groups with invite codes and leaderboards |
 | Recaps | Weekly/monthly progress comparison, strongest/improved topics, records, shareable PNG card |
+| Reports and progress | Weak topics report (`/weak-topics`), streak calendar with freezes (`/streak`), weekly summary card on the dashboard |
+| PWA | Installable on the website with service worker shell caching; the install button is hidden inside the installed Windows, Linux, and Android apps |
 | Settings | Profile/avatar, language/theme, notifications, privacy, public progress page, password change, JSON export, account deletion |
 | Accounts | Email registration, JWT login/refresh/logout, password reset by email |
 | Interface | Responsive layout, dark/light theme, full English/Persian localization, command palette, notifications |

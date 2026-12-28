@@ -278,10 +278,11 @@ char *build_cache_script(App *app)
         g_free(last);
         return g_strdup("");
     }
-    const char *keys[] = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs" };
+    const char *keys[] = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs", "weak_topics", "streak", "weekly_summary" };
     const char *paths[] = {
         "/overview/", "/plan/", "/daily/", "/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at",
-        "/learning/paths/", "/learning/progress/", "/auth/profile/", "/notifications/preferences/"
+        "/learning/paths/", "/learning/progress/", "/auth/profile/", "/notifications/preferences/",
+        "/analytics/weak-topics/", "/analytics/streak/", "/analytics/weekly-summary/"
     };
     GString *incoming = g_string_new("{");
     int count = 0;
@@ -355,7 +356,7 @@ char *build_user_script(App *app)
         "window.__cpApiResult = function(id, text){ window.webkit.messageHandlers.cpNative.postMessage({id:id, method:'apiResult', args:{result:text}}); };\n"
         "window.__cpApiCall = function(id, method, path, body){ window.__cpApi(method, path, body || '').then(function(r){ window.__cpApiResult(id, r); }).catch(function(e){ window.__cpApiResult(id, JSON.stringify({status:0, error:String(e && e.message || e)})); }); };\n"
         "window.__cpCollect = async function(){\n"
-        "  var defs = [['overview','/overview/'],['plan','/plan/'],['daily','/daily/'],['problems','/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at'],['learning_paths','/learning/paths/'],['learning_progress','/learning/progress/'],['profile','/auth/profile/'],['prefs','/notifications/preferences/']];\n"
+        "  var defs = [['overview','/overview/'],['plan','/plan/'],['daily','/daily/'],['problems','/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at'],['learning_paths','/learning/paths/'],['learning_progress','/learning/progress/'],['profile','/auth/profile/'],['prefs','/notifications/preferences/'],['weak_topics','/analytics/weak-topics/'],['streak','/analytics/streak/'],['weekly_summary','/analytics/weekly-summary/']];\n"
         "  var out = {status:200, data:{}};\n"
         "  for (var i = 0; i < defs.length; i++) {\n"
         "    var raw = JSON.parse(await window.__cpApi('GET', defs[i][1], ''));\n"

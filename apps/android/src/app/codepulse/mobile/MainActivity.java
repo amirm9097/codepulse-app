@@ -1082,7 +1082,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
         s.append("};\n");
         s.append("window.__cpApiCall = function(id, method, path, body){ window.__cpApi(method, path, body || '').then(function(r){ post({id:id, method:'apiResult', args:{result:r}}); }).catch(function(e){ post({id:id, method:'apiResult', args:{result:JSON.stringify({status:0, error:String(e && e.message || e)})}}); }); };\n");
         s.append("window.__cpCollect = async function(){\n");
-        s.append("  var defs = [['overview','/overview/'],['plan','/plan/'],['daily','/daily/'],['problems','/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at'],['learning_paths','/learning/paths/'],['learning_progress','/learning/progress/'],['profile','/auth/profile/'],['prefs','/notifications/preferences/']];\n");
+        s.append("  var defs = [['overview','/overview/'],['plan','/plan/'],['daily','/daily/'],['problems','/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at'],['learning_paths','/learning/paths/'],['learning_progress','/learning/progress/'],['profile','/auth/profile/'],['prefs','/notifications/preferences/'],['weak_topics','/analytics/weak-topics/'],['streak','/analytics/streak/'],['weekly_summary','/analytics/weekly-summary/']];\n");
         s.append("  var out = {status:200, data:{}};\n");
         s.append("  for (var i = 0; i < defs.length; i++) {\n");
         s.append("    var raw = JSON.parse(await window.__cpApi('GET', defs[i][1], ''));\n");

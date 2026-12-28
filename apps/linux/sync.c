@@ -278,7 +278,7 @@ static void on_sync_collect(App *app, const char *raw, gpointer data)
         return;
     }
     JVal *data_obj = j_get(root, "data");
-    const char *keys[] = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs" };
+    const char *keys[] = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs", "weak_topics", "streak", "weekly_summary" };
     for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
         const char *value = j_str(data_obj, keys[i], NULL);
         if (value != NULL) cache_set(app, keys[i], value);

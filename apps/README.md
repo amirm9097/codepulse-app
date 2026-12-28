@@ -1,6 +1,6 @@
 # CODEPULSE apps
 
-Installed desktop and mobile apps for Windows, Android, and Linux. They show the CODEPULSE website (`https://codepulse-app-ten.vercel.app`) in the system web view and add native features around it:
+Installed desktop and mobile apps for Windows, Android, and Linux. They show the CODEPULSE website (`https://codepulse-app-ten.vercel.app`) in the system web view and add native features around it. The website pages (including weak topics, streak calendar, and the weekly summary card) are the same website UI inside the apps, and the website's PWA install button is hidden inside the installed apps:
 
 - Native notifications (contest reminders, daily practice reminders, battle invitations, friend requests, account alerts) from the real CODEPULSE notification API, with the user's notification preferences and quiet hours.
 - Secure automatic updater from one shared manifest (`/downloads/update.json`).
@@ -80,7 +80,7 @@ Linux: downloads the `.deb`, verifies SHA-256, then shows the install command (`
 
 ## Offline mode
 
-Cached items: dashboard overview, daily plan, daily practice, saved problems and notes, learning paths and progress, profile, notification preferences. The apps pass this cached data to the website, so offline mode shows the same website UI from the last sync with the small "You are offline" bar at the top.
+Cached items: dashboard overview, daily plan, daily practice, saved problems and notes, learning paths and progress, profile, notification preferences, weak topics report (`/api/analytics/weak-topics/`), streak calendar (`/api/analytics/streak/`), and weekly summary (`/api/analytics/weekly-summary/`). The apps pass this cached data to the website, so offline mode shows the same website UI from the last sync (including the weak topics page, streak calendar page, and weekly summary card) with the small "You are offline" bar at the top.
 
 Supported offline actions: problem notes and problem bookmark changes. One pending action is kept per problem and type; each has a client UUID. They are sent to the new backend endpoint:
 
@@ -128,7 +128,7 @@ To rebuild in Ubuntu/WSL with JDK 17, `android-sdk-platform-23` (`android.jar`),
 bash apps/android/build.sh
 ```
 
-The build downloads the R8 jar (for dex conversion) from the Google Maven mirror at `maven.aliyun.com`.
+The build downloads the R8 jar (for dex conversion) from the Google Maven mirror at `maven.aliyun.com`. If that mirror is unreachable, download `r8-9.6.3.jar` separately and run `R8_JAR=/path/to/r8-9.6.3.jar bash apps/android/build.sh`.
 
 ## Linux
 

@@ -25,7 +25,7 @@ public class SyncManager {
         void onDone();
     }
 
-    private static final String[] CACHE_KEYS = {"overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs"};
+    private static final String[] CACHE_KEYS = {"overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs", "weak_topics", "streak", "weekly_summary"};
 
     private final NativeStore store;
     private final Notifier notifier;

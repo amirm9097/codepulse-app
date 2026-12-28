@@ -352,7 +352,7 @@ namespace CodePulse
         public string LastSync = "";
         public Dictionary<string, object> Data = new Dictionary<string, object>();
 
-        public static string[] Keys = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs" };
+        public static string[] Keys = { "overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs", "weak_topics", "streak", "weekly_summary" };
 
         public static OfflineCache Load()
         {
@@ -1369,7 +1369,10 @@ namespace CodePulse
                 { "learning_paths", "/learning/paths/" },
                 { "learning_progress", "/learning/progress/" },
                 { "profile", "/auth/profile/" },
-                { "prefs", "/notifications/preferences/" }
+                { "prefs", "/notifications/preferences/" },
+                { "weak_topics", "/analytics/weak-topics/" },
+                { "streak", "/analytics/streak/" },
+                { "weekly_summary", "/analytics/weekly-summary/" }
             };
             Dictionary<string, object> fresh = new Dictionary<string, object>();
             foreach (KeyValuePair<string, string> pair in requests)
@@ -1442,7 +1445,10 @@ namespace CodePulse
             { "learning_paths", "/learning/paths/" },
             { "learning_progress", "/learning/progress/" },
             { "profile", "/auth/profile/" },
-            { "prefs", "/notifications/preferences/" }
+            { "prefs", "/notifications/preferences/" },
+            { "weak_topics", "/analytics/weak-topics/" },
+            { "streak", "/analytics/streak/" },
+            { "weekly_summary", "/analytics/weekly-summary/" }
         };
 
         public static string BuildSyncScript(OfflineCache cache)

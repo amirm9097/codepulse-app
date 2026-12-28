@@ -316,7 +316,10 @@ public class NativeStore {
                 {"learning_paths", "/learning/paths/"},
                 {"learning_progress", "/learning/progress/"},
                 {"profile", "/auth/profile/"},
-                {"prefs", "/notifications/preferences/"}
+                {"prefs", "/notifications/preferences/"},
+                {"weak_topics", "/analytics/weak-topics/"},
+                {"streak", "/analytics/streak/"},
+                {"weekly_summary", "/analytics/weekly-summary/"}
         };
         for (String[] def : defs) {
             String raw = cacheData.optString(def[0], "");

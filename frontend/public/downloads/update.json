@@ -2,8 +2,8 @@
   "version": "1.2.1",
   "latest_version": "1.2.1",
   "min_supported_version": "1.0.0",
-  "release_date": "2026-12-26",
-  "release_notes": "Offline mode in the Windows, Android, and Linux apps now shows the same website UI from the last sync with a small You are offline bar.",
+  "release_date": "2026-12-28",
+  "release_notes": "Removed the virtual contest. Added weak topics, streak calendar, and weekly summary to the native offline cache of the Windows, Linux, and Android apps.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -18,7 +18,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.1.exe",
       "size": 11534336,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "fa819a7e3d18d56ac4f0439d009c7ac9c6ec896ea4590378c8b59799248d185c",
+      "sha256": "351ea586e350f18ad959c63ad0a04b36de1166dd10c7a1b9bdba75682ec47cf7",
       "mandatory": false
     },
     {
@@ -28,7 +28,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
       "size": 16777216,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "0ec2c9a201a35583ecd23aa279bcd582c4e9b41bc041687e2c4f10b88b26807e",
+      "sha256": "0f9ad131007169ee14f18120704afd725bb51ab189a6c560d4718cd30ee95922",
       "mandatory": false
     },
     {
@@ -38,7 +38,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
       "size": 8388608,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "beedd3860a5c2bcb8558f8f2292307dc22592a619f93577f664bbc3bbbe967a7",
+      "sha256": "66c8aaadc68de9ebedfb39f552bc1b228c4605e1441e02d22c8595fc443922b8",
       "mandatory": false
     }
   ]
