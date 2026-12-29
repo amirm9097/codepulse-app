@@ -13,7 +13,6 @@ from django.utils import timezone
 from apps.contests.models import Contest, RatingHistory, UpcomingContest
 from apps.goals.models import Goal
 from apps.goals.services import goal_value
-from apps.integrations.models import PlatformAccount
 from .weeks import week_start
 from apps.problems.models import Problem, ProblemAttempt
 from apps.reviews.models import Review, ReviewEvent
@@ -44,17 +43,14 @@ def current_streak(dates):
     return streak
 
 
-def profile_solved_total(user):
-    """Return the solved total shown on the user's Codeforces profile."""
-    account = PlatformAccount.objects.filter(
-        user=user,
-        platform=PlatformAccount.Platform.CODEFORCES,
-        status=PlatformAccount.Status.CONNECTED,
-    ).first()
-    if not account:
-        return None
-    value = (account.metadata or {}).get("profile_solved_total")
-    return value if isinstance(value, int) else None
+def solved_total(user):
+    """Count the solved problems stored in CODEPULSE.
+
+    This is the same source as the activity charts and weekly summary. Do not
+    replace it with the profile counter scraped from Codeforces: that counter
+    can be stale or can differ from the synced records.
+    """
+    return Problem.objects.filter(user=user, status=Problem.Status.SOLVED).count()
 
 
 def _solved_times(user):
@@ -99,7 +95,7 @@ def user_headline_stats(user, solved_times=None):
         solved_times = _solved_times(user)
     return {
         "solved": solved.count(),
-        "profile_solved": profile_solved_total(user),
+        "profile_solved": None,
         "tracked": problems.count(),
         "solved_this_week": _this_week_count(solved_times),
         "current_rating": latest.rating if latest else None,
@@ -233,14 +229,6 @@ def team_headline_stats(user_ids):
         user_id__in=ids, status=Problem.Status.SOLVED, solved_at__isnull=False
     ).values_list("user_id", "solved_at"):
         times[user_id].append(solved_at)
-    profile_solved = {}
-    for account in PlatformAccount.objects.filter(
-        user_id__in=ids,
-        platform=PlatformAccount.Platform.CODEFORCES,
-        status=PlatformAccount.Status.CONNECTED,
-    ).only("user_id", "metadata"):
-        value = (account.metadata or {}).get("profile_solved_total")
-        profile_solved[account.user_id] = value if isinstance(value, int) else None
     latest_rating = {}
     max_rating = {}
     for row in RatingHistory.objects.filter(user_id__in=ids).order_by("recorded_at").values(
@@ -259,7 +247,7 @@ def team_headline_stats(user_ids):
         user_times = times.get(user_id, [])
         result[user_id] = {
             "solved": solved_counts.get(user_id, 0),
-            "profile_solved": profile_solved.get(user_id),
+            "profile_solved": None,
             "solved_this_week": _this_week_count(user_times),
             "streak": current_streak(_local_dates(user_times) + frozen.get(user_id, [])),
             "current_rating": latest_rating.get(user_id),
@@ -372,7 +360,6 @@ def overview(user):
         bookmarked=Count("id", filter=Q(is_bookmarked=True)),
         unrated=Count("id", filter=Q(status=Problem.Status.SOLVED, rating__isnull=True)),
     )
-    profile_solved = profile_solved_total(user)
     shared_upcoming = list(UpcomingContest.objects.filter(start_at__gte=now).order_by("start_at")[:5])
     upcoming_payload = [
         {
@@ -407,7 +394,7 @@ def overview(user):
         "stats": {
             "tracked": totals["tracked"],
             "solved": totals["solved"],
-            "profile_solved": profile_solved,
+            "profile_solved": None,
             "attempted": totals["attempted"],
             "unsolved": totals["unsolved"],
             "needs_review": totals["needs_review"],
@@ -525,7 +512,7 @@ def analytics(user):
         "totals": {
             "tracked": totals["tracked"],
             "solved": totals["solved"],
-            "profile_solved": profile_solved_total(user),
+            "profile_solved": None,
             "attempted": totals["attempted"],
             "unsolved": totals["unsolved"],
             "needs_review": totals["needs_review"],

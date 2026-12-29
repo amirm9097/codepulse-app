@@ -42,7 +42,7 @@ class OverviewAPITests(TestCase):
         self.assertEqual(len(response.data["heatmap"]), 371)
         self.assertTrue(response.data["has_data"])
 
-    def test_overview_shows_codeforces_profile_solved_total(self):
+    def test_overview_uses_synced_solved_problems_not_profile_counter(self):
         PlatformAccount.objects.create(
             user=self.user,
             platform="codeforces",
@@ -50,9 +50,22 @@ class OverviewAPITests(TestCase):
             status=PlatformAccount.Status.CONNECTED,
             metadata={"profile_solved_total": 70},
         )
+        Problem.objects.create(user=self.user, title="Synced A", status=Problem.Status.SOLVED)
+        Problem.objects.create(user=self.user, title="Synced B", status=Problem.Status.SOLVED)
+        Problem.objects.create(user=self.user, title="Open", status=Problem.Status.UNSOLVED)
+
         response = self.client.get("/api/overview/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["stats"]["profile_solved"], 70)
+        stats = response.data["stats"]
+        self.assertEqual(stats["solved"], 2)
+        self.assertIsNone(stats["profile_solved"])
+        self.assertEqual(stats["solved_this_week"], 2)
+        self.assertEqual(sum(day["count"] for day in response.data["heatmap"]), 2)
+
+        profile = self.client.get("/api/auth/profile/")
+        self.assertEqual(profile.status_code, 200)
+        self.assertEqual(profile.data["stats"]["solved"], 2)
+        self.assertIsNone(profile.data["stats"]["profile_solved"])
 
     def test_overview_requires_authentication(self):
         response = APIClient().get("/api/overview/")

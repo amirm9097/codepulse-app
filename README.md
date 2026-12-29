@@ -408,7 +408,7 @@ Admin schema/docs routes `/api/schema/` and `/api/docs/` require an authenticate
 
 | Platform | Method | Notes |
 | --- | --- | --- |
-| Codeforces | Automatic sync with official public API and profile verification | Imports solved problems, official rating/tags, first-solve time, rated contests, contest problem breakdown, rating history, and profile solved total. Paginated, deduplicated, cached, rate-limited |
+| Codeforces | Automatic sync with official public API and profile verification | Imports solved problems, official rating/tags, first-solve time, rated contests, contest problem breakdown, and rating history. Solved totals on every page use the synced problem records, so they match the activity charts. The profile counter is kept only as sync metadata. Paginated, deduplicated, cached, rate-limited |
 | CodeChef | Manual JSON import | No supported public API; handle stored for reference |
 | AtCoder | Manual JSON import | No official public API |
 | LeetCode | Manual JSON import | GraphQL is not a supported public API for this use |

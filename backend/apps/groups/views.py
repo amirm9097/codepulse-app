@@ -110,7 +110,7 @@ class GroupViewSet(viewsets.ModelViewSet):
             user = member.user
             stats = stats_by_user[user.pk]
             profile = profiles.get(user.pk)
-            solved = stats["profile_solved"] if stats["profile_solved"] is not None else stats["solved"]
+            solved = stats["solved"]
             rows.append({
                 "user_id": user.pk,
                 "display_name": (profile.display_name if profile and profile.display_name else user.username),

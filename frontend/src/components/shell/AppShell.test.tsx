@@ -115,4 +115,18 @@ describe("MobileSidebar", () => {
     expect(disabled).toHaveAttribute("aria-disabled", "true");
     expect(disabled).toHaveTextContent("Daily practice");
   });
+
+  it("shows the synced solved count instead of the Codeforces profile counter", () => {
+    authState.user = {
+      ...baseUser("system"),
+      stats: { profile_solved: 70, solved: 2 },
+    };
+    render(
+      <I18nProvider>
+        <MobileSidebar open onClose={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(screen.getByText("2 problems solved")).toBeInTheDocument();
+    expect(screen.queryByText("70 problems solved")).toBeNull();
+  });
 });

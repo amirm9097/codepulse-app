@@ -245,7 +245,7 @@ class PublicProfileView(APIView):
     throttle_scope = "public"
 
     def get(self, request, token):
-        from apps.core.services.analytics import profile_solved_total, topic_stats, user_headline_stats
+        from apps.core.services.analytics import topic_stats, user_headline_stats
 
         profile = (
             Profile.objects.filter(public_token=token, is_public=True, user__is_active=True)
@@ -264,14 +264,14 @@ class PublicProfileView(APIView):
         if show_stats:
             headline = user_headline_stats(user)
             stats = {
-                "solved": headline["profile_solved"] if headline["profile_solved"] is not None else headline["solved"],
+                "solved": headline["solved"],
                 "synced_solved": headline["solved"],
                 "solved_this_week": headline["solved_this_week"],
                 "streak": headline["streak"],
                 "current_rating": headline["current_rating"],
                 "rating_platform": headline["rating_platform"],
                 "max_rating": headline["max_rating"],
-                "profile_solved": profile_solved_total(user),
+                "profile_solved": None,
                 "topics": [
                     {"topic": row["topic"], "rate": row["rate"], "total": row["total"]}
                     for row in topic_stats(user)[:5]

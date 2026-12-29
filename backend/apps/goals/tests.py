@@ -26,26 +26,27 @@ class SolvedTotalGoalTests(TestCase):
             status=PlatformAccount.Status.CONNECTED,
             metadata={"profile_solved_total": 70},
         )
-        Problem.objects.create(user=self.user, title="Stored", status=Problem.Status.SOLVED)
+        Problem.objects.create(user=self.user, title="Stored A", status=Problem.Status.SOLVED)
+        Problem.objects.create(user=self.user, title="Stored B", status=Problem.Status.SOLVED)
 
-    def test_automatic_goal_shows_codeforces_total(self):
+    def test_automatic_goal_shows_synced_solved_total(self):
         goal = Goal.objects.create(
             user=self.user, title="Solve 200", target_value=200, track_solved_total=True
         )
         response = self.client.get(f"/api/goals/{goal.id}/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["current_value"], 70)
-        self.assertEqual(response.data["progress_percent"], 35)
+        self.assertEqual(response.data["current_value"], 2)
+        self.assertEqual(response.data["progress_percent"], 1)
 
     def test_automatic_goal_reaches_completed_and_keeps_real_total(self):
         goal = Goal.objects.create(
-            user=self.user, title="Solve 50", target_value=50, track_solved_total=True
+            user=self.user, title="Solve 1", target_value=1, track_solved_total=True
         )
         response = self.client.get(f"/api/goals/{goal.id}/")
         self.assertEqual(response.data["status"], Goal.Status.COMPLETED)
-        self.assertEqual(response.data["current_value"], 70)
+        self.assertEqual(response.data["current_value"], 2)
         goal.refresh_from_db()
-        self.assertEqual(goal.current_value, 50)
+        self.assertEqual(goal.current_value, 1)
         self.assertEqual(goal.status, Goal.Status.COMPLETED)
 
     def test_manual_progress_is_refused_for_automatic_goal(self):

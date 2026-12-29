@@ -13,12 +13,9 @@ from .models import Goal
 
 
 def solved_total_for(user):
-    from apps.core.services.analytics import profile_solved_total
+    from apps.core.services.analytics import solved_total
 
-    profile_total = profile_solved_total(user)
-    if profile_total is not None:
-        return profile_total
-    return Problem.objects.filter(user=user, status=Problem.Status.SOLVED).count()
+    return solved_total(user)
 
 
 def _rating_for(user):

@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.contests.models import RatingHistory, UpcomingContest
-from apps.core.services.analytics import profile_solved_total, topic_stats
+from apps.core.services.analytics import topic_stats
 from apps.goals.models import Goal
 from apps.integrations.models import PlatformAccount
 from apps.problems.models import Problem
@@ -396,7 +396,7 @@ def today_payload(user):
         "generated_at": now.isoformat(),
         "rating": rating,
         "rating_source": source,
-        "profile_solved": profile_solved_total(user),
+        "profile_solved": None,
         "stages": ordered,
         "progress": {
             "required_completed": sum(
