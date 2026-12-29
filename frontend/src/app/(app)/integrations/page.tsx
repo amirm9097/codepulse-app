@@ -39,7 +39,6 @@ export default function IntegrationsPage() {
   const [connectPlatform, setConnectPlatform] = useState<CatalogItem | null>(null);
   const [editingAccount, setEditingAccount] = useState<Integration | null>(null);
   const [handle, setHandle] = useState("");
-  const [profileTotal, setProfileTotal] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState<number | null>(null);
@@ -62,19 +61,12 @@ export default function IntegrationsPage() {
     const existing = byPlatform.get(item.platform);
     setEditingAccount(existing ?? null);
     setHandle(existing?.handle ?? "");
-    const storedTotal = existing?.metadata?.manual_solved_total;
-    setProfileTotal(typeof storedTotal === "number" ? String(storedTotal) : "");
     setFormError("");
   }
 
   async function saveAccount(event: React.FormEvent) {
     event.preventDefault();
     if (!handle.trim()) { setFormError(t("integrations.handleRequired")); return; }
-    const totalText = profileTotal.trim();
-    if (totalText && !/^\d+$/.test(totalText)) {
-      setFormError(t("integrations.profileSolvedTotalError"));
-      return;
-    }
     setBusy(true);
     setFormError("");
     try {
@@ -83,12 +75,6 @@ export default function IntegrationsPage() {
           method: "PATCH",
           body: JSON.stringify({ handle: handle.trim() }),
         });
-        if (editingAccount.platform === "codeforces") {
-          await api(`/integrations/${editingAccount.id}/profile-total/`, {
-            method: "POST",
-            body: JSON.stringify({ value: totalText ? Number(totalText) : null }),
-          });
-        }
       } else {
         const response = await api<Integration & { verification?: { challenge_id: number; code: string; handle: string; profile_url: string; expires_at: string } }>(
           "/integrations/",
@@ -266,12 +252,6 @@ export default function IntegrationsPage() {
                         <span>{formatNumber(Number(account.metadata.rating), language)}{account.metadata.max_rating ? ` / ${formatNumber(Number(account.metadata.max_rating), language)}` : ""}</span>
                       </div>
                     ) : null}
-                    {typeof account.metadata.manual_solved_total === "number" ? (
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <span className="muted">{t("integrations.profileSolvedTotal")}</span>
-                        <span>{formatNumber(account.metadata.manual_solved_total, language)}</span>
-                      </div>
-                    ) : null}
                     {item.platform === "codeforces" && !account.verified && (
                       <p className="mt-2 flex items-start gap-1.5 text-[10px]" style={{ color: "var(--warning, #d8a23a)" }}>
                         <AlertTriangle size={11} className="mt-0.5 shrink-0" /> {t("integrations.unverifiedWarning")}
@@ -354,21 +334,6 @@ export default function IntegrationsPage() {
           <Field label={t("integrations.handle")} hint={t("integrations.handleHint")} error={formError} htmlFor="platform-handle">
             <input id="platform-handle" className="input" value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="your-handle" required />
           </Field>
-          {editingAccount?.platform === "codeforces" && (
-            <Field label={t("integrations.profileSolvedTotal")} hint={t("integrations.profileSolvedTotalHint")} htmlFor="profile-solved-total">
-              <input
-                id="profile-solved-total"
-                className="input"
-                type="number"
-                min={0}
-                max={100000}
-                inputMode="numeric"
-                value={profileTotal}
-                onChange={(event) => setProfileTotal(event.target.value)}
-                placeholder="535"
-              />
-            </Field>
-          )}
           {connectPlatform?.platform === "codeforces" && !editingAccount && (
             <p className="text-[10.5px] leading-5" style={{ color: "var(--warning, #d8a23a)" }}>
               {t("integrations.unverifiedWarning")}

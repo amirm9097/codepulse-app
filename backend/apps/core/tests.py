@@ -67,27 +67,6 @@ class OverviewAPITests(TestCase):
         self.assertEqual(profile.data["stats"]["solved"], 2)
         self.assertIsNone(profile.data["stats"]["profile_solved"])
 
-    def test_manual_profile_total_replaces_headline_only(self):
-        PlatformAccount.objects.create(
-            user=self.user,
-            platform="codeforces",
-            handle="A_MSR",
-            status=PlatformAccount.Status.CONNECTED,
-            metadata={"manual_solved_total": 535},
-        )
-        Problem.objects.create(user=self.user, title="Synced A", status=Problem.Status.SOLVED)
-
-        response = self.client.get("/api/overview/")
-        self.assertEqual(response.status_code, 200)
-        stats = response.data["stats"]
-        self.assertEqual(stats["solved"], 1)
-        self.assertEqual(stats["profile_solved"], 535)
-        self.assertEqual(sum(day["count"] for day in response.data["heatmap"]), 1)
-
-        profile = self.client.get("/api/auth/profile/")
-        self.assertEqual(profile.data["stats"]["profile_solved"], 535)
-        self.assertEqual(profile.data["stats"]["solved"], 1)
-
     def test_overview_requires_authentication(self):
         response = APIClient().get("/api/overview/")
         self.assertEqual(response.status_code, 401)

@@ -61,10 +61,8 @@ export default function DashboardPage() {
   const kpis = [
     {
       label: t("overview.solved"),
-      value: formatNumber(stats.profile_solved ?? stats.solved, language),
-      hint: stats.profile_solved !== null
-        ? t("overview.fromCodeforces")
-        : `${formatNumber(stats.tracked, language)} ${t("analytics.totalTracked")}`,
+      value: formatNumber(stats.solved, language),
+      hint: `${formatNumber(stats.tracked, language)} ${t("analytics.totalTracked")}`,
       icon: BookOpen,
       tone: "var(--cyan)",
     },

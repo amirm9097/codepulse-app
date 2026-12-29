@@ -13,7 +13,6 @@ from django.utils import timezone
 from apps.contests.models import Contest, RatingHistory, UpcomingContest
 from apps.goals.models import Goal
 from apps.goals.services import goal_value
-from apps.integrations.models import PlatformAccount
 from .weeks import week_start
 from apps.problems.models import Problem, ProblemAttempt
 from apps.reviews.models import Review, ReviewEvent
@@ -42,26 +41,6 @@ def current_streak(dates):
         else:
             break
     return streak
-
-
-MANUAL_SOLVED_KEY = "manual_solved_total"
-
-
-def profile_solved_total(user):
-    """Return the Codeforces profile solved total the user entered, if any.
-
-    Codeforces blocks automated reads of the profile page, so the counter the
-    user sees on their profile cannot be fetched reliably. The public API
-    returns solved problems, which the activity charts use. This value only
-    replaces the headline number, never the stored problems.
-    """
-    account = PlatformAccount.objects.filter(
-        user=user, platform=PlatformAccount.Platform.CODEFORCES
-    ).first()
-    if not account:
-        return None
-    value = (account.metadata or {}).get(MANUAL_SOLVED_KEY)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def solved_total(user):
@@ -116,7 +95,7 @@ def user_headline_stats(user, solved_times=None):
         solved_times = _solved_times(user)
     return {
         "solved": solved.count(),
-        "profile_solved": profile_solved_total(user),
+        "profile_solved": None,
         "tracked": problems.count(),
         "solved_this_week": _this_week_count(solved_times),
         "current_rating": latest.rating if latest else None,
@@ -415,7 +394,7 @@ def overview(user):
         "stats": {
             "tracked": totals["tracked"],
             "solved": totals["solved"],
-            "profile_solved": profile_solved_total(user),
+            "profile_solved": None,
             "attempted": totals["attempted"],
             "unsolved": totals["unsolved"],
             "needs_review": totals["needs_review"],
