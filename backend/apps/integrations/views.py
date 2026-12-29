@@ -157,6 +157,34 @@ class PlatformAccountViewSet(viewsets.ModelViewSet):
             "account": self.get_serializer(account).data,
         })
 
+    @action(detail=True, methods=["post"], url_path="profile-total")
+    def profile_total(self, request, pk=None):
+        """Store the solved total shown on the user's Codeforces profile.
+
+        The public API has no profile total, and the profile page blocks
+        automated reads. The user can keep the headline number equal to the
+        Codeforces profile while the charts stay on the synced problems.
+        """
+        account = self.get_object()
+        raw = request.data.get("value")
+        if raw in (None, ""):
+            value = None
+        else:
+            try:
+                value = int(raw)
+            except (TypeError, ValueError):
+                raise ValidationError({"value": "Enter a whole number."})
+            if value < 0 or value > 100_000:
+                raise ValidationError({"value": "Enter a number between 0 and 100000."})
+        metadata = dict(account.metadata or {})
+        if value is None:
+            metadata.pop("manual_solved_total", None)
+        else:
+            metadata["manual_solved_total"] = value
+        account.metadata = metadata
+        account.save(update_fields=["metadata", "updated_at"])
+        return Response({"profile_solved": value, "account": self.get_serializer(account).data})
+
     @action(detail=True, methods=["post"])
     def import_data(self, request, pk=None):
         account = self.get_object()

@@ -142,7 +142,7 @@ function NavContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[11.5px] font-medium">{user.profile.display_name || user.username}</p>
-                <p className="truncate text-[10px] text-[var(--muted)]">{formatNumber(user.stats.solved, language)} {t("overview.solved").toLowerCase()}</p>
+                <p className="truncate text-[10px] text-[var(--muted)]">{formatNumber(user.stats.profile_solved ?? user.stats.solved, language)} {t("overview.solved").toLowerCase()}</p>
               </div>
             )}
           </Link>
