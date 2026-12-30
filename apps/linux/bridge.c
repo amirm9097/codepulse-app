@@ -101,6 +101,7 @@ char *build_state_json(App *app)
     g_free(qtime); g_free(time);
     g_string_append_printf(out, "\"autoUpdateChecks\":%s,", settings_bool(app, "auto_update", TRUE) ? "true" : "false");
     g_string_append_printf(out, "\"offlineSync\":%s,", settings_bool(app, "offline_sync", TRUE) ? "true" : "false");
+    g_string_append(out, "\"appLock\":false,\"closedReminders\":false,");
     g_string_append_printf(out, "\"startupOnLogin\":%s,", settings_bool(app, "startup_on_login", FALSE) ? "true" : "false");
     g_string_append_printf(out, "\"minimizeToTray\":%s,", settings_bool(app, "minimize_tray", TRUE) ? "true" : "false");
     g_string_append_printf(out, "\"closeToTray\":%s", settings_bool(app, "close_tray", TRUE) ? "true" : "false");
@@ -118,7 +119,7 @@ char *build_state_json(App *app)
     g_string_append_printf(out, "\"pendingActions\":%d,", queue_count(app));
     g_string_append(out, "\"conflicts\":");
     append_string_array(out, app->conflicts);
-    g_string_append_printf(out, ",\"trayAvailable\":%s,\"traySupported\":true,\"startupSupported\":true,",
+    g_string_append_printf(out, ",\"trayAvailable\":%s,\"traySupported\":true,\"startupSupported\":true,\"appLockSupported\":false,\"closedRemindersSupported\":false,",
         app->tray_available ? "true" : "false");
     g_string_append_printf(out, "\"notificationPermission\":\"%s\",", app->dbus != NULL ? "granted" : "unsupported");
     if (app->update.checked) {
@@ -215,6 +216,34 @@ static void handle_bridge(App *app, const char *id, const char *method, JVal *ar
         app->offline_by_failure = FALSE;
         navigate_to(app, app->site_root);
         respond_bridge(app, id, TRUE, "{\"navigating\":true}", NULL);
+    } else if (strcmp(method, "shareText") == 0) {
+        const char *text = j_str(args, "text", "");
+        if (*text == '\0') {
+            respond_bridge(app, id, FALSE, NULL, "Nothing to share.");
+            return;
+        }
+        GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+        gtk_clipboard_set_text(clipboard, text, -1);
+        show_notice_bar(app, "CODEPULSE", L(app, "Summary copied to the clipboard.", "خلاصه در کلیپ‌بورد کپی شد."), "");
+        char *state = build_state_json(app);
+        respond_bridge(app, id, TRUE, state, NULL);
+        g_free(state);
+    } else if (strcmp(method, "queueAction") == 0) {
+        const char *type = j_str(args, "type", "");
+        JVal *payload = j_get(args, "payload");
+        gboolean known = strcmp(type, "problem_notes") == 0 || strcmp(type, "problem_bookmark") == 0
+                || strcmp(type, "problem_status") == 0 || strcmp(type, "review_complete") == 0
+                || strcmp(type, "goal_progress") == 0;
+        if (!known || payload == NULL || payload->type != J_OBJ) {
+            respond_bridge(app, id, FALSE, NULL, "Unknown offline action or invalid payload.");
+            return;
+        }
+        char *payload_json = j_to_json(payload);
+        queue_raw_upsert(app, type, j_str(args, "title", "Offline change"), payload_json);
+        g_free(payload_json);
+        char *data = g_strdup_printf("{\"queued\":true,\"pending\":%d}", queue_count(app));
+        respond_bridge(app, id, TRUE, data, NULL);
+        g_free(data);
     } else if (strcmp(method, "queueNote") == 0 || strcmp(method, "queueBookmark") == 0) {
         int problem_id = j_int(args, "problemId", 0);
         if (problem_id <= 0) {

@@ -9,7 +9,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { PageSkeleton } from "@/components/ui/Skeleton";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { queueOfflineAction } from "@/lib/native";
 import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
@@ -63,6 +64,26 @@ export default function GoalsPage() {
       setIncrement("1");
       refresh();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        const queued = await queueOfflineAction(
+          "goal_progress",
+          {
+            goal_id: progressGoal.id,
+            increment: Number(increment),
+            note: progressNote,
+            base_updated_at: progressGoal.updated_at,
+          },
+          progressGoal.title,
+        );
+        if (queued) {
+          toast(t("offline.queued"));
+          setProgressGoal(null);
+          setProgressNote("");
+          setIncrement("1");
+          setProgressBusy(false);
+          return;
+        }
+      }
       setActionError(err instanceof Error ? err.message : t("errors.goalProgress"));
     } finally {
       setProgressBusy(false);
@@ -75,6 +96,22 @@ export default function GoalsPage() {
       toast(t("goals.completedNow"));
       refresh();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 0 && goal.target_value > goal.current_value) {
+        const queued = await queueOfflineAction(
+          "goal_progress",
+          {
+            goal_id: goal.id,
+            increment: goal.target_value - goal.current_value,
+            note: "",
+            base_updated_at: goal.updated_at,
+          },
+          goal.title,
+        );
+        if (queued) {
+          toast(t("offline.queued"));
+          return;
+        }
+      }
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");
     }
   }

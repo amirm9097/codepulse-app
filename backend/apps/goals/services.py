@@ -7,9 +7,11 @@ completed rated contests. Review goals follow completed local reviews.
 """
 from apps.contests.models import Contest, RatingHistory
 from apps.integrations.models import PlatformAccount
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from apps.problems.models import Problem
 
-from .models import Goal
+from .models import Goal, GoalProgress
 
 
 def solved_total_for(user):
@@ -78,6 +80,31 @@ def goal_value(goal):
     if not goal.track_solved_total:
         return goal.current_value
     return auto_value(goal)
+
+
+def log_progress(goal, increment=1, note=""):
+    """Add progress to a manual goal and record it. Raises ValueError when out of range."""
+    previous_status = goal.status
+    previous_value = goal.current_value
+    target = previous_value + increment
+    if target < 0 or target > goal.target_value:
+        raise ValueError("Progress cannot exceed the target.")
+    goal.current_value = target
+    goal.save()
+    GoalProgress.objects.create(
+        goal=goal,
+        amount=target - previous_value,
+        note=str(note or "")[:300],
+    )
+    if goal.status == Goal.Status.COMPLETED and previous_status != Goal.Status.COMPLETED:
+        notify(
+            goal.user,
+            "Goal completed",
+            f'You completed "{goal.title}".',
+            kind=Notification.Kind.GOAL,
+            url="/goals",
+        )
+    return goal
 
 
 def refresh_auto_goals(user):

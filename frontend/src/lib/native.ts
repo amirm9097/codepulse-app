@@ -21,6 +21,8 @@ export type NativeSettings = {
   autoUpdateChecks: boolean;
   offlineSync: boolean;
   backgroundNotifications: boolean;
+  appLock: boolean;
+  closedReminders: boolean;
   startupOnLogin: boolean;
   minimizeToTray: boolean;
   closeToTray: boolean;
@@ -34,6 +36,8 @@ export type NativeStatus = {
   trayAvailable: boolean;
   traySupported: boolean;
   startupSupported: boolean;
+  appLockSupported: boolean;
+  closedRemindersSupported: boolean;
   notificationPermission: "granted" | "denied" | "prompt" | "unsupported";
   update: NativeUpdateStatus | null;
   lastUpdateCheckAt: string | null;
@@ -73,4 +77,30 @@ export async function nativeInvoke<T>(method: string, args: Record<string, unkno
     throw new Error(result && typeof result.error === "string" ? result.error : "The application did not answer.");
   }
   return result.data as T;
+}
+
+/** Queue one offline action in the installed app. Returns false outside the apps. */
+export async function queueOfflineAction(
+  type: string,
+  payload: Record<string, unknown>,
+  title: string,
+): Promise<boolean> {
+  if (!hasNativeBridge()) return false;
+  try {
+    const data = await nativeInvoke<{ queued?: boolean }>("queueAction", { type, payload, title });
+    return Boolean(data?.queued);
+  } catch {
+    return false;
+  }
+}
+
+/** Ask the operating system share sheet to share plain text (Android shares, desktop copies). */
+export async function shareText(text: string): Promise<boolean> {
+  if (!hasNativeBridge()) return false;
+  try {
+    await nativeInvoke("shareText", { text });
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -60,7 +60,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private Updater updater;
     private SyncManager sync;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private String version = "1.2.2";
+    private String version = "1.3.0";
     private String siteRoot;
     private String startUrl;
     private String apiBase;
@@ -84,6 +84,9 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private boolean receiverRegistered = false;
     private boolean loadingOfflineFallback = false;
     private boolean showingOfflineFallback = false;
+    private static final int LOCK_REQUEST_CODE = 7402;
+    private boolean appUnlocked = false;
+    private boolean lockPromptActive = false;
 
     private final BroadcastReceiver networkReceiver = new BroadcastReceiver() {
         @Override
@@ -159,6 +162,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
         setupWebView();
         buildShortcuts();
         syncBackgroundService();
+        ClosedReminders.schedule(this, store);
 
         networkAvailable = computeOnline();
         lastSiteUrl = store.getString("last_site_url", "");
@@ -568,6 +572,63 @@ public class MainActivity extends Activity implements SyncManager.Host {
         navigateTo(route);
     }
 
+    @Override
+    public void refreshWidgets() {
+        CodepulseWidget.updateAll(this);
+    }
+
+    // ---------- optional app lock (screen lock, fingerprint, or face) ----------
+
+    private boolean isDeviceSecure() {
+        try {
+            android.app.KeyguardManager manager = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            return manager != null && manager.isDeviceSecure();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void maybePromptAppLock() {
+        if (store == null) return;
+        if (!store.getBool("app_lock", false)) {
+            appUnlocked = true;
+            return;
+        }
+        if (!isDeviceSecure()) {
+            // The device lock was removed. Turn app lock off instead of locking the user out.
+            store.setBool("app_lock", false);
+            appUnlocked = true;
+            return;
+        }
+        if (appUnlocked || lockPromptActive) return;
+        try {
+            android.app.KeyguardManager manager = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            Intent intent = manager == null ? null
+                    : manager.createConfirmDeviceCredentialIntent("Unlock CODEPULSE", "Use your screen lock, fingerprint, or face.");
+            if (intent == null) {
+                appUnlocked = true;
+                return;
+            }
+            lockPromptActive = true;
+            startActivityForResult(intent, LOCK_REQUEST_CODE);
+        } catch (Exception e) {
+            appUnlocked = true;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != LOCK_REQUEST_CODE) return;
+        lockPromptActive = false;
+        if (resultCode == RESULT_OK) {
+            appUnlocked = true;
+        } else {
+            // The user cancelled the device lock check: close the app.
+            finish();
+        }
+    }
+
     // ---------- navigation ----------
 
     private boolean isInternal(String url) {
@@ -671,8 +732,11 @@ public class MainActivity extends Activity implements SyncManager.Host {
             if (text != null) {
                 Matcher matcher = Pattern.compile("https?://[^\\s]+").matcher(text);
                 if (matcher.find()) {
-                    Uri shared = Uri.parse(matcher.group());
-                    if (isInternal(shared.toString())) return routeFromPath(shared.getPath(), shared.getQuery());
+                    String link = matcher.group();
+                    Uri shared = Uri.parse(link);
+                    if (isInternal(link)) return routeFromPath(shared.getPath(), shared.getQuery());
+                    // Share-to-add: open the add form with a shared problem link filled in.
+                    return "/problems?add=" + Uri.encode(link);
                 }
             }
             return "/";
@@ -822,6 +886,8 @@ public class MainActivity extends Activity implements SyncManager.Host {
             settings.put("autoUpdateChecks", store.getBool("auto_update", true));
             settings.put("offlineSync", store.getBool("offline_sync", true));
             settings.put("backgroundNotifications", store.getBool("background_notifications", false));
+            settings.put("appLock", store.getBool("app_lock", false));
+            settings.put("closedReminders", store.getBool("closed_reminders", true));
             settings.put("startupOnLogin", false);
             settings.put("minimizeToTray", false);
             settings.put("closeToTray", false);
@@ -838,6 +904,8 @@ public class MainActivity extends Activity implements SyncManager.Host {
             status.put("trayAvailable", false);
             status.put("traySupported", false);
             status.put("startupSupported", false);
+            status.put("appLockSupported", isDeviceSecure());
+            status.put("closedRemindersSupported", true);
             status.put("notificationPermission", notifier.permissionState());
             status.put("update", updater.isChecked() ? updater.toJson() : JSONObject.NULL);
             String checked = updater.lastCheck();
@@ -874,6 +942,24 @@ public class MainActivity extends Activity implements SyncManager.Host {
                         return;
                     }
                     store.setString("daily_reminder_time", (String) value);
+                } else if ("appLock".equals(key)) {
+                    if (!(value instanceof Boolean)) {
+                        respondError(id, "Unknown setting or invalid value.");
+                        return;
+                    }
+                    boolean enabled = (Boolean) value;
+                    if (enabled && !isDeviceSecure()) {
+                        respondError(id, "Set a screen lock on this device first.");
+                        return;
+                    }
+                    store.setBool("app_lock", enabled);
+                    appUnlocked = !enabled;
+                    if (enabled) main.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            maybePromptAppLock();
+                        }
+                    }, 350L);
                 } else {
                     String storageKey = NativeStore.storageKeyFor(key);
                     if (storageKey == null || !(value instanceof Boolean)) {
@@ -883,6 +969,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
                     store.setBool(storageKey, (Boolean) value);
                 }
                 syncBackgroundService();
+                ClosedReminders.schedule(this, store);
                 respondOk(id, buildState());
             } else if ("checkUpdate".equals(method)) {
                 updater.check(true, new Runnable() {
@@ -919,6 +1006,40 @@ public class MainActivity extends Activity implements SyncManager.Host {
             } else if ("share".equals(method)) {
                 shareApp();
                 respondOk(id, buildState());
+            } else if ("shareText".equals(method)) {
+                String text = args.optString("text", "");
+                if (text.isEmpty()) {
+                    respondError(id, "Nothing to share.");
+                    return;
+                }
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "CODEPULSE");
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                    startActivity(Intent.createChooser(send, "Share CODEPULSE"));
+                } catch (Exception e) {
+                    respondError(id, "Sharing is not available on this device.");
+                    return;
+                }
+                respondOk(id, buildState());
+            } else if ("queueAction".equals(method)) {
+                String type = args.optString("type", "");
+                if (!("problem_notes".equals(type) || "problem_bookmark".equals(type) || "problem_status".equals(type)
+                        || "review_complete".equals(type) || "goal_progress".equals(type))) {
+                    respondError(id, "Unknown offline action type.");
+                    return;
+                }
+                JSONObject payload = args.optJSONObject("payload");
+                if (payload == null) {
+                    respondError(id, "Invalid offline action payload.");
+                    return;
+                }
+                store.queueRawAction(type, args.optString("title", "Offline change"), payload);
+                JSONObject data = new JSONObject();
+                data.put("queued", true);
+                data.put("pending", store.queueCount());
+                respondOk(id, data);
             } else if ("goOnline".equals(method)) {
                 // Trust the user's request and let the page load decide.
                 networkAvailable = true;
@@ -997,6 +1118,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
     @Override
     protected void onResume() {
         super.onResume();
+        maybePromptAppLock();
         if (web != null) web.onResume();
         boolean now = computeOnline();
         if (now != networkAvailable) {
@@ -1012,6 +1134,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
     @Override
     protected void onPause() {
+        if (!lockPromptActive && store != null && store.getBool("app_lock", false)) appUnlocked = false;
         if (web != null) {
             // With background notifications on, keep the page bridge active so
             // the notification poll can continue while the app is hidden.
@@ -1024,6 +1147,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
 
     private void syncBackgroundService() {
         if (store == null) return;
+        if (store.getBool("app_lock", false) && !isDeviceSecure()) store.setBool("app_lock", false);
         boolean wanted = store.getBool("background_notifications", false)
                 && store.getBool("notifications", true);
         try {
@@ -1105,7 +1229,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
         s.append("};\n");
         s.append("window.__cpApiCall = function(id, method, path, body){ window.__cpApi(method, path, body || '').then(function(r){ post({id:id, method:'apiResult', args:{result:r}}); }).catch(function(e){ post({id:id, method:'apiResult', args:{result:JSON.stringify({status:0, error:String(e && e.message || e)})}}); }); };\n");
         s.append("window.__cpCollect = async function(){\n");
-        s.append("  var defs = [['overview','/overview/'],['plan','/plan/'],['daily','/daily/'],['problems','/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at'],['learning_paths','/learning/paths/'],['learning_progress','/learning/progress/'],['profile','/auth/profile/'],['prefs','/notifications/preferences/'],['weak_topics','/analytics/weak-topics/'],['streak','/analytics/streak/'],['weekly_summary','/analytics/weekly-summary/']];\n");
+        s.append("  var defs = [['overview','/overview/'],['plan','/plan/'],['daily','/daily/'],['problems','/problems/?is_bookmarked=true&page_size=100&ordering=-updated_at'],['learning_paths','/learning/paths/'],['learning_progress','/learning/progress/'],['profile','/auth/profile/'],['prefs','/notifications/preferences/'],['weak_topics','/analytics/weak-topics/'],['streak','/analytics/streak/'],['weekly_summary','/analytics/weekly-summary/'],['reviews','/reviews/?page_size=100&ordering=due_at']];\n");
         s.append("  var out = {status:200, data:{}};\n");
         s.append("  for (var i = 0; i < defs.length; i++) {\n");
         s.append("    var raw = JSON.parse(await window.__cpApi('GET', defs[i][1], ''));\n");

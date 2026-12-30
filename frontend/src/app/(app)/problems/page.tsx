@@ -17,8 +17,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
 import { Pagination } from "@/components/ui/Pagination";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ProblemForm } from "@/components/problems/ProblemForm";
+import { ProblemForm, type ProblemPrefill } from "@/components/problems/ProblemForm";
 import { ApiError, api, buildQuery } from "@/lib/api";
+import { hasNativeBridge, queueOfflineAction } from "@/lib/native";
 import { useI18n } from "@/lib/i18n";
 import { useApiResource } from "@/lib/useApi";
 import { formatDate, formatDuration, formatNumber } from "@/lib/format";
@@ -30,6 +31,22 @@ const STATUSES = ["solved", "attempted", "unsolved", "needs_review"];
 const PLATFORMS = ["codeforces", "codechef", "atcoder", "leetcode", "quera", "custom"];
 const DIFFICULTIES = ["easy", "medium", "hard", "unknown"];
 const RATING_OPTIONS = Array.from({ length: 28 }, (_, index) => 800 + index * 100);
+
+/** Build add-form values from a shared problem link (for example a Codeforces problem URL). */
+function prefillFromLink(rawUrl: string): ProblemPrefill {
+  const url = rawUrl.trim();
+  const match = url.match(/codeforces\.com\/(?:problemset\/problem|contest|gym)\/(\d+)\/(?:problem\/)?([A-Za-z0-9]+)/i);
+  if (match) {
+    const externalId = `${match[1]}${match[2]}`;
+    return {
+      title: `Codeforces ${externalId}`,
+      platform: "codeforces",
+      external_id: externalId,
+      url: `https://codeforces.com/problemset/problem/${match[1]}/${match[2]}`,
+    };
+  }
+  return { url };
+}
 
 export default function ProblemsPage() {
   const { t, language } = useI18n();
@@ -45,6 +62,7 @@ export default function ProblemsPage() {
   const [selected, setSelected] = useState<number[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Problem | null>(null);
+  const [prefill, setPrefill] = useState<ProblemPrefill | null>(null);
   const [detail, setDetail] = useState<Problem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Problem | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
@@ -72,10 +90,17 @@ export default function ProblemsPage() {
 
   const refresh = useCallback(() => { void reload(true); }, [reload]);
 
-  // Deep links: ?new=1 opens the form, ?open=ID opens the drawer.
+  // Deep links: ?new=1 opens the form, ?open=ID opens the drawer, ?add=URL is share-to-add.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("new") === "1") setFormOpen(true);
+    const sharedLink = hasNativeBridge() ? params.get("add") : null;
+    if (sharedLink) {
+      setEditing(null);
+      setPrefill(prefillFromLink(sharedLink));
+      setFormOpen(true);
+    } else if (params.get("new") === "1") {
+      setFormOpen(true);
+    }
     const openId = params.get("open");
     if (openId) {
       api<Problem>(`/problems/${openId}/`)
@@ -85,15 +110,54 @@ export default function ProblemsPage() {
   }, []);
 
   async function toggleBookmark(problem: Problem) {
+    const nextBookmarked = !problem.is_bookmarked;
     try {
       const updated = await api<Problem>(`/problems/${problem.id}/`, {
         method: "PATCH",
-        body: JSON.stringify({ is_bookmarked: !problem.is_bookmarked }),
+        body: JSON.stringify({ is_bookmarked: nextBookmarked }),
       });
       if (detail?.id === updated.id) setDetail(updated);
       refresh();
       toast(t(updated.is_bookmarked ? "problems.bookmarked" : "problems.bookmarkRemoved"));
     } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        const queued = await queueOfflineAction(
+          "problem_bookmark",
+          { problem_id: problem.id, base_updated_at: problem.updated_at, is_bookmarked: nextBookmarked },
+          problem.title,
+        );
+        if (queued) {
+          if (detail?.id === problem.id) setDetail({ ...problem, is_bookmarked: nextBookmarked });
+          toast(t("offline.queued"));
+          return;
+        }
+      }
+      toast(err instanceof Error ? err.message : t("errors.generic"), "error");
+    }
+  }
+
+  async function setProblemStatus(problem: Problem, nextStatus: string) {
+    try {
+      const updated = await api<Problem>(`/problems/${problem.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (detail?.id === updated.id) setDetail(updated);
+      refresh();
+      toast(t("problems.saved"));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        const queued = await queueOfflineAction(
+          "problem_status",
+          { problem_id: problem.id, base_updated_at: problem.updated_at, status: nextStatus },
+          problem.title,
+        );
+        if (queued) {
+          if (detail?.id === problem.id) setDetail({ ...problem, status: nextStatus as Problem["status"] });
+          toast(t("offline.queued"));
+          return;
+        }
+      }
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");
     }
   }
@@ -381,8 +445,9 @@ export default function ProblemsPage() {
       <ProblemForm
         open={formOpen}
         problem={editing}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => { toast(t("problems.saved")); refresh(); }}
+        prefill={prefill}
+        onClose={() => { setFormOpen(false); if (hasNativeBridge()) setPrefill(null); }}
+        onSaved={() => { setPrefill(null); toast(t("problems.saved")); refresh(); }}
       />
 
       <ConfirmDialog
@@ -412,6 +477,12 @@ export default function ProblemsPage() {
               <Pencil size={14} /> {t("common.edit")}
             </button>
             <button className="btn btn-secondary" onClick={() => void addToReview(detail)}>{t("problems.addToReview")}</button>
+            <button
+              className="btn btn-outline"
+              onClick={() => void setProblemStatus(detail, detail.status === "solved" ? "unsolved" : "solved")}
+            >
+              {detail.status === "solved" ? t("problems.markUnsolved") : t("problems.markSolved")}
+            </button>
             <button className="btn btn-danger" onClick={() => setDeleteTarget(detail)}><Trash2 size={14} /> {t("common.delete")}</button>
           </>
         ) : null}

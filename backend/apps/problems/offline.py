@@ -8,6 +8,13 @@ client-generated UUID. This endpoint:
 - refuses to overwrite a problem that changed on the server after the app
   cached it (conflict detection; the server copy is returned and kept),
 - validates every payload before it touches the database.
+
+Supported actions:
+- problem_notes: change a problem's personal notes.
+- problem_bookmark: change a problem's bookmark flag.
+- problem_status: mark a problem solved, attempted, unsolved, or needs review.
+- review_complete: finish a due review with a rating.
+- goal_progress: add progress to a manual goal.
 """
 import uuid
 
@@ -17,12 +24,18 @@ from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.goals.models import Goal
+from apps.goals.services import log_progress
+from apps.reviews.models import Review
+from apps.reviews.services import complete_review
+
 from .models import OfflineAction, Problem
 from .serializers import ProblemSerializer
 
 MAX_ACTIONS = 100
 MAX_NOTES_LENGTH = 20000
-SUPPORTED_TYPES = {"problem_notes", "problem_bookmark"}
+PROBLEM_TYPES = {"problem_notes", "problem_bookmark", "problem_status"}
+SUPPORTED_TYPES = PROBLEM_TYPES | {"review_complete", "goal_progress"}
 
 
 def _error(action_id, status, detail):
@@ -76,7 +89,12 @@ class OfflineSyncView(APIView):
                     response["server"] = stored["server"]
                 return response
 
-            result = self._apply_problem_action(request, action_id, action_type, payload)
+            if action_type in PROBLEM_TYPES:
+                result = self._apply_problem_action(request, action_id, action_type, payload)
+            elif action_type == "review_complete":
+                result = self._apply_review_action(request, action_id, payload)
+            else:
+                result = self._apply_goal_action(request, action_id, payload)
             if result["status"] in ("applied", "conflict", "not_found"):
                 OfflineAction.objects.create(
                     user=request.user,
@@ -99,11 +117,16 @@ class OfflineSyncView(APIView):
             if not isinstance(value, str) or len(value) > MAX_NOTES_LENGTH:
                 return _error(str(action_id), "invalid", "personal_notes must be a string.")
             field, clean = "personal_notes", value
-        else:
+        elif action_type == "problem_bookmark":
             value = payload.get("is_bookmarked")
             if not isinstance(value, bool):
                 return _error(str(action_id), "invalid", "is_bookmarked must be true or false.")
             field, clean = "is_bookmarked", value
+        else:
+            value = payload.get("status")
+            if value not in Problem.Status.values:
+                return _error(str(action_id), "invalid", "status is not a valid problem status.")
+            field, clean = "status", value
 
         problem = Problem.objects.filter(user=request.user, pk=problem_id).first()
         if problem is None:
@@ -118,12 +141,70 @@ class OfflineSyncView(APIView):
             }
 
         setattr(problem, field, clean)
-        problem.save(update_fields=[field, "updated_at"])
+        update_fields = [field, "updated_at"]
+        if field == "status":
+            update_fields.append("solved_at")
+        problem.save(update_fields=update_fields)
         return {
             "id": str(action_id),
             "status": "applied",
             "result": {field: clean},
             "server": ProblemSerializer(problem, context={"request": request}).data,
+        }
+
+    def _apply_review_action(self, request, action_id, payload):
+        review_id = payload.get("review_id")
+        if not isinstance(review_id, int) or isinstance(review_id, bool):
+            return _error(str(action_id), "invalid", "review_id must be an integer.")
+        rating = payload.get("rating")
+        if rating not in Review.Rating.values:
+            return _error(str(action_id), "invalid", "rating must be again, hard, good, or easy.")
+        review = Review.objects.select_for_update().filter(
+            user=request.user, pk=review_id
+        ).select_related("problem").first()
+        if review is None:
+            return _error(str(action_id), "not_found", "This review no longer exists.")
+        complete_review(review, rating)
+        return {
+            "id": str(action_id),
+            "status": "applied",
+            "result": {"rating": rating, "due_at": review.due_at.isoformat()},
+        }
+
+    def _apply_goal_action(self, request, action_id, payload):
+        goal_id = payload.get("goal_id")
+        if not isinstance(goal_id, int) or isinstance(goal_id, bool):
+            return _error(str(action_id), "invalid", "goal_id must be an integer.")
+        base = payload.get("base_updated_at")
+        if not isinstance(base, str) or not base:
+            return _error(str(action_id), "invalid", "base_updated_at is required.")
+        increment = payload.get("increment")
+        if not isinstance(increment, int) or isinstance(increment, bool) or increment < 1:
+            return _error(str(action_id), "invalid", "increment must be a positive whole number.")
+        note = payload.get("note", "")
+        if not isinstance(note, str) or len(note) > 300:
+            return _error(str(action_id), "invalid", "note must be a short string.")
+
+        goal = Goal.objects.filter(user=request.user, pk=goal_id).first()
+        if goal is None:
+            return _error(str(action_id), "not_found", "This goal no longer exists.")
+        if goal.track_solved_total:
+            return _error(str(action_id), "invalid", "This goal syncs automatically.")
+        if not _same_moment(base, goal.updated_at):
+            return {
+                "id": str(action_id),
+                "status": "conflict",
+                "detail": "The goal changed on the server after this action was saved offline.",
+            }
+        try:
+            with transaction.atomic():
+                log_progress(goal, increment, note)
+        except ValueError as exc:
+            return _error(str(action_id), "invalid", str(exc))
+        return {
+            "id": str(action_id),
+            "status": "applied",
+            "result": {"current_value": goal.current_value, "status": goal.status},
         }
 
 

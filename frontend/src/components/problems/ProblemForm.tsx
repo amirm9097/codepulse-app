@@ -41,14 +41,23 @@ function initial(problem?: Problem | null): FormState {
   };
 }
 
+export type ProblemPrefill = {
+  title?: string;
+  platform?: string;
+  external_id?: string;
+  url?: string;
+};
+
 export function ProblemForm({
   open,
   problem,
+  prefill,
   onClose,
   onSaved,
 }: {
   open: boolean;
   problem?: Problem | null;
+  prefill?: ProblemPrefill | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -61,10 +70,21 @@ export function ProblemForm({
   // Reset the form whenever a different problem is opened.
   useEffect(() => {
     if (!open) return;
-    setForm(initial(problem));
+    const base = initial(problem);
+    if (!problem && prefill) {
+      setForm({
+        ...base,
+        title: prefill.title ?? base.title,
+        platform: prefill.platform ?? base.platform,
+        external_id: prefill.external_id ?? base.external_id,
+        url: prefill.url ?? base.url,
+      });
+    } else {
+      setForm(base);
+    }
     setErrors({});
     setMessage("");
-  }, [open, problem]);
+  }, [open, problem, prefill]);
 
   function update<K extends keyof FormState>(field: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [field]: value }));

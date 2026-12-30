@@ -17,7 +17,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { PageSkeleton } from "@/components/ui/Skeleton";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { queueOfflineAction } from "@/lib/native";
 import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
@@ -145,16 +146,32 @@ export default function ReviewsPage() {
         body: JSON.stringify({ rating: value }),
       });
       toast(t("reviews.completed"));
-      if (focusIndex >= focusList.length - 1) {
-        setFocusDone(true);
-      } else {
-        setFocusIndex((index) => index + 1);
-      }
+      advanceFocus();
       refresh();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        const queued = await queueOfflineAction(
+          "review_complete",
+          { review_id: activeReview.id, rating: value },
+          activeReview.problem_title,
+        );
+        if (queued) {
+          toast(t("offline.queued"));
+          advanceFocus();
+          return;
+        }
+      }
       toast(err instanceof Error ? err.message : t("errors.generic"), "error");
     } finally {
       setCompleting(false);
+    }
+  }
+
+  function advanceFocus() {
+    if (focusIndex >= focusList.length - 1) {
+      setFocusDone(true);
+    } else {
+      setFocusIndex((index) => index + 1);
     }
   }
 

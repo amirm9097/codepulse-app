@@ -235,6 +235,7 @@ void queue_free_item(QueueItem *item)
     g_free(item->title);
     g_free(item->notes);
     g_free(item->base_updated_at);
+    g_free(item->payload);
     g_free(item);
 }
 
@@ -265,8 +266,10 @@ GPtrArray *queue_load(App *app)
         item->base_updated_at = g_strdup(j_str(obj, "baseUpdatedAt", ""));
         item->problem_id = j_int(obj, "problemId", 0);
         item->bookmarked = j_bool(obj, "bookmarked", FALSE);
+        JVal *payload_val = j_get(obj, "payload");
+        item->payload = payload_val != NULL && payload_val->type == J_OBJ ? g_strdup(j_to_json(payload_val)) : NULL;
         j_free(obj);
-        if (item->problem_id > 0) g_ptr_array_add(items, item);
+        if (item->problem_id > 0 || (item->payload != NULL && *item->payload != '\0')) g_ptr_array_add(items, item);
         else queue_free_item(item);
     }
     g_strfreev(keys);
@@ -283,6 +286,7 @@ static char *queue_item_storage_json(QueueItem *item)
     q = json_quote(item->notes ? item->notes : ""); g_string_append_printf(out, "\"notes\":%s,", q); g_free(q);
     g_string_append_printf(out, "\"bookmarked\":%s,", item->bookmarked ? "true" : "false");
     q = json_quote(item->base_updated_at ? item->base_updated_at : ""); g_string_append_printf(out, "\"baseUpdatedAt\":%s,", q); g_free(q);
+    if (item->payload != NULL && *item->payload != '\0') g_string_append_printf(out, "\"payload\":%s,", item->payload);
     char *stamp = now_iso();
     q = json_quote(stamp); g_string_append_printf(out, "\"createdAt\":%s}", q); g_free(q);
     g_free(stamp);
@@ -336,6 +340,21 @@ void queue_upsert(App *app, const char *type, int problem_id, const char *title,
     queue_free_items(items);
 }
 
+void queue_raw_upsert(App *app, const char *type, const char *title, const char *payload_json)
+{
+    if (type == NULL || payload_json == NULL || *payload_json == '\0') return;
+    QueueItem *item = g_new0(QueueItem, 1);
+    item->id = g_uuid_string_random();
+    item->type = g_strdup(type);
+    item->problem_id = 0;
+    item->title = g_strdup(title != NULL && *title != '\0' ? title : "Offline change");
+    item->notes = g_strdup("");
+    item->base_updated_at = g_strdup("");
+    item->payload = g_strdup(payload_json);
+    queue_save_item(app, item);
+    queue_free_item(item);
+}
+
 void queue_remove(App *app, const char *id)
 {
     if (id == NULL) return;
@@ -364,6 +383,11 @@ char *queue_wire_json(App *app)
         if (i > 0) g_string_append_c(out, ',');
         char *qid = json_quote(item->id);
         char *qtype = json_quote(item->type);
+        if (item->payload != NULL && *item->payload != '\0') {
+            g_string_append_printf(out, "{\"id\":%s,\"type\":%s,\"payload\":%s}", qid, qtype, item->payload);
+            g_free(qid); g_free(qtype);
+            continue;
+        }
         char *qbase = json_quote(item->base_updated_at ? item->base_updated_at : "");
         g_string_append_printf(out, "{\"id\":%s,\"type\":%s,\"payload\":{\"problem_id\":%d,\"base_updated_at\":%s,", qid, qtype, item->problem_id, qbase);
         if (strcmp(item->type, "problem_notes") == 0) {
@@ -390,7 +414,8 @@ char *queue_summaries_json(App *app)
         if (i > 0) g_string_append_c(out, ',');
         char *qid = json_quote(item->id);
         char *qtype = json_quote(item->type);
-        char *label = g_strdup_printf("%s%s", item->title, strcmp(item->type, "problem_notes") == 0 ? " - note" : " - bookmark");
+        const char *kind = strcmp(item->type, "problem_notes") == 0 ? " - note" : strcmp(item->type, "problem_bookmark") == 0 ? " - bookmark" : "";
+        char *label = g_strdup_printf("%s%s", item->title, kind);
         char *qlabel = json_quote(label);
         g_string_append_printf(out, "{\"id\":%s,\"type\":%s,\"label\":%s}", qid, qtype, qlabel);
         g_free(qid); g_free(qtype); g_free(label); g_free(qlabel);

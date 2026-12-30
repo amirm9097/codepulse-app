@@ -1,9 +1,9 @@
 {
-  "version": "1.2.2",
-  "latest_version": "1.2.2",
+  "version": "1.3.0",
+  "latest_version": "1.3.0",
   "min_supported_version": "1.0.0",
   "release_date": "2026-12-30",
-  "release_notes": "Fix app API address so offline sync saves data and shows the real last sync time.",
+  "release_notes": "Home-screen widget, closed-app reminders, share-to-add, offline solved/review/goal actions, contest companion, and optional app lock.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -14,11 +14,11 @@
     {
       "platform": "windows",
       "architecture": "x64",
-      "file_name": "CODEPULSE-Setup-1.2.2.exe",
-      "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.2.exe",
+      "file_name": "CODEPULSE-Setup-1.3.0.exe",
+      "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.3.0.exe",
       "size": 11534336,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "f37607f0c12266e7af2c045d53a5832d34d671ca1f297a5035c379df1b9da903",
+      "sha256": "c7269f63bfa37a3c4d575c2aaa8c2eba6ed637a7bf83c6389e23065cbd5071c6",
       "mandatory": false
     },
     {
@@ -28,7 +28,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
       "size": 16777216,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "58551061a34d9737f31580b332435a505d20139bf1558e0450cef8c8fd529c8f",
+      "sha256": "4b27090b71163e6c3fc7bf9684063fc194b602b3d77bcf0c93c2cd2e30fdbe98",
       "mandatory": false
     },
     {
@@ -38,7 +38,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
       "size": 8388608,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "487164e9bec0c9905f944daf8ec1b02c9b26f73d7ed62a606137333861ec9de6",
+      "sha256": "e01ac8ab223e652f11519e3e84cd7f99adaae62a8b41b6e5fcf726d96e672b0f",
       "mandatory": false
     }
   ]

@@ -183,6 +183,7 @@ namespace CodePulse
         public bool AutoUpdateChecks = true;
         public bool OfflineSync = true;
         public bool BackgroundNotifications = false;
+        public bool AppLock = false;
         public bool StartupOnLogin = false;
         public bool MinimizeToTray = true;
         public bool CloseToTray = true;
@@ -214,6 +215,7 @@ namespace CodePulse
                 settings.AutoUpdateChecks = Json.Bool(dict, "autoUpdateChecks", true);
                 settings.OfflineSync = Json.Bool(dict, "offlineSync", true);
                 settings.BackgroundNotifications = Json.Bool(dict, "backgroundNotifications", false);
+                settings.AppLock = Json.Bool(dict, "appLock", false);
                 settings.StartupOnLogin = Json.Bool(dict, "startupOnLogin", false);
                 settings.MinimizeToTray = Json.Bool(dict, "minimizeToTray", true);
                 settings.CloseToTray = Json.Bool(dict, "closeToTray", true);
@@ -280,6 +282,7 @@ namespace CodePulse
                         { "autoUpdateChecks", AutoUpdateChecks },
                         { "offlineSync", OfflineSync },
                         { "backgroundNotifications", BackgroundNotifications },
+                        { "appLock", AppLock },
                         { "startupOnLogin", StartupOnLogin },
                         { "minimizeToTray", MinimizeToTray },
                         { "closeToTray", CloseToTray },
@@ -320,6 +323,7 @@ namespace CodePulse
                     case "autoUpdateChecks": AutoUpdateChecks = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "offlineSync": OfflineSync = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "backgroundNotifications": BackgroundNotifications = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
+                    case "appLock": AppLock = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "startupOnLogin": StartupOnLogin = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "minimizeToTray": MinimizeToTray = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "closeToTray": CloseToTray = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
@@ -343,6 +347,8 @@ namespace CodePulse
                     { "autoUpdateChecks", AutoUpdateChecks },
                     { "offlineSync", OfflineSync },
                     { "backgroundNotifications", BackgroundNotifications },
+                    { "appLock", AppLock },
+                    { "closedReminders", false },
                     { "startupOnLogin", StartupOnLogin },
                     { "minimizeToTray", MinimizeToTray },
                     { "closeToTray", CloseToTray }
@@ -424,9 +430,11 @@ namespace CodePulse
         public bool Bookmarked = false;
         public string BaseUpdatedAt = "";
         public string CreatedAt = "";
+        public Dictionary<string, object> Payload = null;
 
         public Dictionary<string, object> ToPayload()
         {
+            if (Payload != null) return new Dictionary<string, object>(Payload);
             Dictionary<string, object> payload = new Dictionary<string, object>
             {
                 { "problem_id", ProblemId },
@@ -453,16 +461,17 @@ namespace CodePulse
             {
                 { "id", Id }, { "type", Type }, { "problemId", ProblemId }, { "title", Title },
                 { "notes", Notes }, { "bookmarked", Bookmarked }, { "baseUpdatedAt", BaseUpdatedAt },
-                { "createdAt", CreatedAt }
+                { "createdAt", CreatedAt }, { "payload", Payload }
             };
         }
 
         public Dictionary<string, object> ToSummary()
         {
+            string kind = Type == "problem_notes" ? " - note" : Type == "problem_bookmark" ? " - bookmark" : "";
             return new Dictionary<string, object>
             {
                 { "id", Id }, { "type", Type },
-                { "label", Title + (Type == "problem_notes" ? " - note" : " - bookmark") }
+                { "label", Title + kind }
             };
         }
     }
@@ -499,9 +508,10 @@ namespace CodePulse
                         Notes = Json.Str(row, "notes"),
                         Bookmarked = Json.Bool(row, "bookmarked", false),
                         BaseUpdatedAt = Json.Str(row, "baseUpdatedAt"),
-                        CreatedAt = Json.Str(row, "createdAt")
+                        CreatedAt = Json.Str(row, "createdAt"),
+                        Payload = Json.AsDict(row.ContainsKey("payload") ? row["payload"] : null)
                     };
-                    if (item.Id.Length > 0 && item.ProblemId > 0) queue.Items.Add(item);
+                    if (item.Id.Length > 0 && (item.ProblemId > 0 || item.Payload != null)) queue.Items.Add(item);
                 }
             }
             catch
@@ -551,6 +561,24 @@ namespace CodePulse
         public OfflineActionItem AddBookmark(int problemId, string title, bool bookmarked, string baseUpdatedAt)
         {
             return Upsert("problem_bookmark", problemId, title, "", bookmarked, baseUpdatedAt);
+        }
+
+        public OfflineActionItem AddRaw(string type, string title, Dictionary<string, object> payload)
+        {
+            lock (Sync)
+            {
+                OfflineActionItem item = new OfflineActionItem
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    Type = type ?? "",
+                    Title = string.IsNullOrEmpty(title) ? "Offline change" : title,
+                    Payload = payload ?? new Dictionary<string, object>(),
+                    CreatedAt = DateTime.UtcNow.ToString("o")
+                };
+                Items.Add(item);
+                Save();
+                return item;
+            }
         }
 
         private OfflineActionItem Upsert(string type, int problemId, string title, string notes, bool bookmarked, string baseUpdatedAt)
@@ -1485,6 +1513,104 @@ namespace CodePulse
         public static string ClearScript()
         {
             return "try{localStorage.removeItem('codepulse_api_cache_v1');}catch(e){}";
+        }
+    }
+
+    /** Optional Windows Hello (fingerprint, face, or PIN) lock for the app window. */
+    public static class WindowsHello
+    {
+        private static readonly object HelloSync = new object();
+        private static bool cachedAvailable;
+        private static DateTime cachedAt = DateTime.MinValue;
+
+        private const string Script = @"param([string]$Message = '', [switch]$CheckOnly)
+try {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $null = [Windows.Security.Credentials.UI.UserConsentVerifier, Windows.Security, ContentType=WindowsRuntime]
+  if ($CheckOnly) {
+    $null = [Windows.Security.Credentials.UI.UserConsentVerifierAvailability, Windows.Security, ContentType=WindowsRuntime]
+    $type = [Windows.Security.Credentials.UI.UserConsentVerifierAvailability]
+    $op = [Windows.Security.Credentials.UI.UserConsentVerifier]::CheckAvailabilityAsync()
+  } else {
+    $null = [Windows.Security.Credentials.UI.UserConsentVerificationResult, Windows.Security, ContentType=WindowsRuntime]
+    $type = [Windows.Security.Credentials.UI.UserConsentVerificationResult]
+    $op = [Windows.Security.Credentials.UI.UserConsentVerifier]::RequestVerificationAsync($Message)
+  }
+  $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+  $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op))
+  $task.Wait()
+  Write-Output $task.Result
+} catch { Write-Output 'Error' }
+";
+
+        private static string ScriptPath()
+        {
+            string path = Path.Combine(AppPaths.Local, "windows-hello.ps1");
+            try
+            {
+                Directory.CreateDirectory(AppPaths.Local);
+                if (!File.Exists(path) || File.ReadAllText(path, Encoding.UTF8) != Script)
+                {
+                    File.WriteAllText(path, Script, new UTF8Encoding(false));
+                }
+            }
+            catch
+            {
+            }
+            return path;
+        }
+
+        private static string Run(bool checkOnly, string message)
+        {
+            try
+            {
+                string script = ScriptPath();
+                string args = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + "\"";
+                if (checkOnly) args += " -CheckOnly";
+                else args += " -Message '" + (message ?? "").Replace("'", "''") + "'";
+                System.Diagnostics.ProcessStartInfo info = new System.Diagnostics.ProcessStartInfo("powershell.exe", args)
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+                using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(info))
+                {
+                    if (process == null) return "Error";
+                    string output = process.StandardOutput.ReadToEnd();
+                    process.WaitForExit(120000);
+                    return output.Trim();
+                }
+            }
+            catch
+            {
+                return "Error";
+            }
+        }
+
+        public static bool IsAvailable()
+        {
+            lock (HelloSync)
+            {
+                if (cachedAt != DateTime.MinValue && (DateTime.UtcNow - cachedAt).TotalSeconds < 60) return cachedAvailable;
+                cachedAvailable = Run(true, "") == "Available";
+                cachedAt = DateTime.UtcNow;
+                return cachedAvailable;
+            }
+        }
+
+        public static bool Verify(string message)
+        {
+            bool verified = Run(false, message) == "Verified";
+            if (verified)
+            {
+                lock (HelloSync)
+                {
+                    cachedAvailable = true;
+                    cachedAt = DateTime.UtcNow;
+                }
+            }
+            return verified;
         }
     }
 }

@@ -19,13 +19,14 @@ public class SyncManager {
         void onSyncStateChanged();
         boolean isOnline();
         void openAssetUrl(String route);
+        void refreshWidgets();
     }
 
     public interface Callback {
         void onDone();
     }
 
-    private static final String[] CACHE_KEYS = {"overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs", "weak_topics", "streak", "weekly_summary"};
+    private static final String[] CACHE_KEYS = {"overview", "plan", "daily", "problems", "learning_paths", "learning_progress", "profile", "prefs", "weak_topics", "streak", "weekly_summary", "reviews"};
 
     private final NativeStore store;
     private final Notifier notifier;
@@ -125,6 +126,11 @@ public class SyncManager {
                 store.cacheSet("prefs", prefs);
                 store.saveCache(store.lastSync());
             }
+            if (contests != null && !contests.isEmpty() && !"[]".equals(contests)) {
+                store.cacheSet("contests", contests);
+                store.saveCache(store.lastSync());
+            }
+            host.refreshWidgets();
         } catch (Exception e) {
             // Ignore malformed poll results.
         }
@@ -267,16 +273,38 @@ public class SyncManager {
                 }
                 store.removeOverrides();
                 store.saveCache(NativeStore.nowIso());
+                checkRatingChange(data.optString("overview", ""));
             }
             synchronized (this) {
                 lastSyncError = "";
             }
+            host.refreshWidgets();
             host.onSyncStateChanged();
         } catch (Exception e) {
             synchronized (this) {
                 lastSyncError = "The server sent invalid data. Cached data is unchanged.";
             }
             host.onSyncStateChanged();
+        }
+    }
+
+    /** Alerts when the cached Codeforces rating changed since the last sync. */
+    private void checkRatingChange(String overviewRaw) {
+        try {
+            if (!store.getBool("notifications", true)) return;
+            JSONObject overview = new JSONObject(overviewRaw == null || overviewRaw.isEmpty() ? "{}" : overviewRaw);
+            JSONObject stats = overview.optJSONObject("stats");
+            if (stats == null || stats.isNull("current_rating")) return;
+            int rating = stats.optInt("current_rating", -1);
+            if (rating <= 0) return;
+            String previous = store.getString("last_known_rating", "");
+            store.setString("last_known_rating", String.valueOf(rating));
+            if (previous.isEmpty() || previous.equals(String.valueOf(rating))) return;
+            notifier.notifyRoute("/analytics", 5300, "Rating changed",
+                    "Your Codeforces rating changed from " + previous + " to " + rating + ".",
+                    Notifier.CHANNEL_ALERTS);
+        } catch (Exception ignored) {
+            // Rating alerts are best effort.
         }
     }
 

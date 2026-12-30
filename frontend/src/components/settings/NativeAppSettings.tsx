@@ -8,6 +8,7 @@ import {
   HardDrive,
   Info,
   Loader2,
+  Lock,
   RefreshCw,
   Share2,
   Trash2,
@@ -95,7 +96,7 @@ export function NativeAppSettings() {
     unsupported: "appSettings.permissionUnsupported",
   }[status.notificationPermission];
 
-  function toggleRow(key: keyof NativeSettings, label: string, description: string) {
+  function toggleRow(key: keyof NativeSettings, label: string, description: string, disabled = false) {
     return (
       <div className="flex items-center justify-between gap-4 border-b py-4 last:border-0" style={{ borderColor: "var(--line)" }}>
         <div>
@@ -106,7 +107,7 @@ export function NativeAppSettings() {
           checked={Boolean(settings[key])}
           label={label}
           onChange={(value) => void setSetting(key, value)}
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) || disabled}
         />
       </div>
     );
@@ -153,7 +154,17 @@ export function NativeAppSettings() {
               t("appSettings.background"),
               platform === "android" ? t("appSettings.backgroundAndroidSub") : t("appSettings.backgroundWindowsSub"),
             )}
+          {status.closedRemindersSupported &&
+            toggleRow(
+              "closedReminders",
+              t("appSettings.closedReminders"),
+              t("appSettings.closedRemindersSub"),
+              !settings.notifications,
+            )}
           {toggleRow("contestReminders", t("appSettings.contestReminders"), t("appSettings.contestRemindersSub"))}
+          <p className="muted border-b py-3 text-[11px] leading-5" style={{ borderColor: "var(--line)" }}>
+            {t("appSettings.companionHint")}
+          </p>
           {toggleRow("dailyReminders", t("appSettings.dailyReminders"), t("appSettings.dailyRemindersSub"))}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b py-4" style={{ borderColor: "var(--line)" }}>
             <div>
@@ -311,10 +322,29 @@ export function NativeAppSettings() {
         </div>
       )}
 
+      <div className="card p-5">
+        <h2 className="section-title flex items-center gap-2"><Lock size={15} /> {t("appSettings.appLock")}</h2>
+        <div className="mt-2">
+          {toggleRow(
+            "appLock",
+            t("appSettings.appLock"),
+            t("appSettings.appLockSub"),
+            !status.appLockSupported,
+          )}
+        </div>
+        {!status.appLockSupported && (
+          <p className="muted mt-3 flex items-start gap-1.5 text-[10.5px] leading-5">
+            <Info size={12} className="mt-0.5 shrink-0" /> {t("appSettings.appLockUnsupported")}
+          </p>
+        )}
+      </div>
+
       {platform === "android" && (
         <div className="card p-5">
           <h2 className="section-title flex items-center gap-2"><Share2 size={15} /> {t("appSettings.quickActions")}</h2>
           <p className="muted mt-1 text-[11px] leading-5">{t("appSettings.androidQuickSub")}</p>
+          <p className="muted mt-3 text-[11px] leading-5">{t("appSettings.widgetHint")}</p>
+          <p className="muted mt-2 text-[11px] leading-5">{t("appSettings.shareAddHint")}</p>
           <button className="btn btn-outline btn-sm mt-3" disabled={Boolean(busy)} onClick={() => void run("share", "share")}>
             <Share2 size={12} /> {t("appSettings.shareApp")}
           </button>

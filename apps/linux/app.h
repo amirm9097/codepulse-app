@@ -7,7 +7,7 @@
 #include <gio/gio.h>
 #include "json.h"
 
-#define CP_VERSION "1.2.2"
+#define CP_VERSION "1.3.0"
 #define CP_DEFAULT_URL "https://codepulse-app-ten.vercel.app"
 #define CP_DEFAULT_API "https://codepulse-api-chi.vercel.app/api"
 
@@ -37,6 +37,7 @@ typedef struct {
     char *title;
     char *notes;
     char *base_updated_at;
+    char *payload;
     int problem_id;
     gboolean bookmarked;
 } QueueItem;
@@ -145,6 +146,7 @@ GPtrArray *queue_load(App *app);
 void queue_free_items(GPtrArray *items);
 void queue_free_item(QueueItem *item);
 void queue_upsert(App *app, const char *type, int problem_id, const char *title, const char *notes, gboolean bookmarked, const char *base);
+void queue_raw_upsert(App *app, const char *type, const char *title, const char *payload_json);
 void queue_remove(App *app, const char *id);
 int queue_count(App *app);
 char *queue_wire_json(App *app);

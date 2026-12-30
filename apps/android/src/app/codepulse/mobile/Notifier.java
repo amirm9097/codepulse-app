@@ -158,6 +158,49 @@ public class Notifier {
         }
     }
 
+    /** Contest notification with an Open contest button that starts the contest link. */
+    public void notifyContest(String title, String message, String url, int id) {
+        if (!canPost()) return;
+        try {
+            Notification.Builder builder = new Notification.Builder(context);
+            builder.setSmallIcon(context.getApplicationInfo().icon);
+            builder.setContentTitle(title == null ? "CODEPULSE" : title);
+            builder.setContentText(message == null ? "" : message);
+            if (message != null && message.length() > 60) {
+                builder.setStyle(new Notification.BigTextStyle().bigText(message));
+            }
+            builder.setAutoCancel(true);
+            builder.setColor(0xFF00C878);
+            builder.setPriority(Notification.PRIORITY_HIGH);
+            PendingIntent open;
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                Intent external = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                external.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                open = PendingIntent.getActivity(context, id, external, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            } else {
+                Intent intent = new Intent(context, MainActivity.class);
+                intent.setAction(Intent.ACTION_VIEW);
+                intent.setData(Uri.parse("codepulse://contests"));
+                intent.putExtra("codepulse_route", "/contests");
+                intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                open = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            }
+            builder.setContentIntent(open);
+            builder.addAction(android.R.drawable.ic_menu_send, "Open contest", open);
+            if (Build.VERSION.SDK_INT >= 26) {
+                try {
+                    Method setChannelId = Notification.Builder.class.getMethod("setChannelId", String.class);
+                    setChannelId.invoke(builder, CHANNEL_REMINDERS);
+                } catch (Exception ignored) {
+                    // Channel is optional.
+                }
+            }
+            manager.notify(id, builder.build());
+        } catch (Exception e) {
+            // Never crash the app because a notification failed.
+        }
+    }
+
     /** Persistent notification that keeps the process alive for background polling. */
     public Notification backgroundNotification() {
         Notification.Builder builder = new Notification.Builder(context);
@@ -314,8 +357,8 @@ public class Notifier {
                             title = "Contest reminder";
                             message = contest.optString("name", "Contest") + " starts in about 1 day.";
                         }
-                        notifyRoute("/contests", 300 + (Math.abs(windowKey.hashCode()) % 10000),
-                                title, message, CHANNEL_REMINDERS);
+                        notifyContest(title, message, contest.optString("url", ""),
+                                300 + (Math.abs(windowKey.hashCode()) % 10000));
                     }
                 }
             }

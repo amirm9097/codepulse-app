@@ -5,6 +5,7 @@ import { Download, Share2, TrendingDown, TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { API_BASE, getAccessToken } from "@/lib/api";
+import { hasNativeBridge, shareText } from "@/lib/native";
 import { useApiResource } from "@/lib/useApi";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -17,6 +18,11 @@ export default function RecapsPage() {
   const [hideName, setHideName] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [cardError, setCardError] = useState("");
+  const [nativeApp, setNativeApp] = useState(false);
+
+  useEffect(() => {
+    setNativeApp(hasNativeBridge());
+  }, []);
 
   const query = `kind=${kind}${period ? `&period=${encodeURIComponent(period)}` : ""}`;
   const { data, error, loading, reload } = useApiResource<Recap>(`/recaps/?${query}`);
@@ -48,6 +54,20 @@ export default function RecapsPage() {
     } catch (err) {
       setCardError(err instanceof Error ? err.message : t("errors.generic"));
     }
+  }
+
+  async function shareSummary() {
+    if (!data) return;
+    const lines = [
+      `${t("recaps.title")} · CODEPULSE`,
+      `${t("recaps.solved")}: ${formatNumber(data.solved, language)} · ${t("recaps.ratingChange")}: ${data.rating.change === null ? "—" : `${data.rating.change >= 0 ? "+" : ""}${formatNumber(data.rating.change, language)}`}`,
+      `${t("recaps.contests")}: ${formatNumber(data.contests.count, language)} · ${t("recaps.totalSolved")}: ${formatNumber(data.personal_records.total_solved ?? 0, language)}`,
+      typeof window !== "undefined" ? `${window.location.origin}/recaps` : "",
+    ].filter(Boolean);
+    const text = lines.join("\n");
+    if (!hasNativeBridge()) return;
+    if (await shareText(text)) return;
+    await loadCard();
   }
 
   if (loading) return <div className="page-container"><PageSkeleton /></div>;
@@ -186,6 +206,9 @@ export default function RecapsPage() {
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn btn-primary btn-sm" onClick={() => void loadCard()}><Share2 size={12} /> {t("recaps.share")}</button>
+          {nativeApp && (
+            <button className="btn btn-outline btn-sm" onClick={() => void shareSummary()}><Share2 size={12} /> {t("recaps.shareText")}</button>
+          )}
           {preview && (
             <a className="btn btn-outline btn-sm" href={preview} download={`codepulse-${kind}-recap.png`}>
               <Download size={12} /> {t("recaps.download")}

@@ -11,7 +11,7 @@ from apps.notifications.models import Notification
 
 from .models import Goal, GoalProgress
 from .serializers import GoalSerializer
-from .services import refresh_auto_goals
+from .services import log_progress, refresh_auto_goals
 
 
 class GoalViewSet(viewsets.ModelViewSet):
@@ -55,25 +55,10 @@ class GoalViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             goal = Goal.objects.select_for_update().get(pk=goal.pk)
             target = goal.current_value + increment if value is None else value
-            if target < 0 or target > goal.target_value:
-                raise ValidationError({"current_value": "Progress cannot exceed the target."})
-            previous_status = goal.status
-            previous_value = goal.current_value
-            goal.current_value = target
-            goal.save()
-            GoalProgress.objects.create(
-                goal=goal,
-                amount=target - previous_value,
-                note=str(request.data.get("note", ""))[:300],
-            )
-            if goal.status == Goal.Status.COMPLETED and previous_status != Goal.Status.COMPLETED:
-                notify(
-                    goal.user,
-                    "Goal completed",
-                    f'You completed "{goal.title}".',
-                    kind=Notification.Kind.GOAL,
-                    url="/goals",
-                )
+            try:
+                log_progress(goal, target - goal.current_value, request.data.get("note", ""))
+            except ValueError as exc:
+                raise ValidationError({"current_value": str(exc)}) from exc
         return Response(self.get_serializer(goal).data)
 
     @action(detail=True, methods=["post"])

@@ -86,6 +86,8 @@ public class NativeStore {
         if ("autoUpdateChecks".equals(bridgeKey)) return "auto_update";
         if ("offlineSync".equals(bridgeKey)) return "offline_sync";
         if ("backgroundNotifications".equals(bridgeKey)) return "background_notifications";
+        if ("appLock".equals(bridgeKey)) return "app_lock";
+        if ("closedReminders".equals(bridgeKey)) return "closed_reminders";
         return null;
     }
 
@@ -253,6 +255,41 @@ public class NativeStore {
         }
     }
 
+    /** Stores one general offline action (status, review, goal) with its own JSON payload. */
+    public synchronized void queueRawAction(String type, String title, JSONObject payload) {
+        if (type == null || payload == null) return;
+        try {
+            String matchKey = type + ":" + payload.optInt("problem_id", 0) + ":" + payload.optInt("review_id", 0)
+                    + ":" + payload.optInt("goal_id", 0);
+            for (int i = 0; i < queue.length(); i++) {
+                JSONObject existing = queue.optJSONObject(i);
+                if (existing == null) continue;
+                if (type.equals(existing.optString("type")) && matchKey.equals(existing.optString("match"))) {
+                    if ("goal_progress".equals(type)) {
+                        JSONObject old = existing.optJSONObject("payload");
+                        int total = (old == null ? 0 : old.optInt("increment", 0)) + payload.optInt("increment", 0);
+                        payload.put("increment", total);
+                    }
+                    existing.put("payload", payload);
+                    existing.put("title", title == null || title.isEmpty() ? "Offline change" : title);
+                    saveQueue();
+                    return;
+                }
+            }
+            JSONObject item = new JSONObject();
+            item.put("id", UUID.randomUUID().toString());
+            item.put("type", type);
+            item.put("title", title == null || title.isEmpty() ? "Offline change" : title);
+            item.put("payload", payload);
+            item.put("match", matchKey);
+            item.put("createdAt", nowIso());
+            queue.put(item);
+            saveQueue();
+        } catch (JSONException e) {
+            // Ignore.
+        }
+    }
+
     public synchronized void queueRemove(String id) {
         if (id == null) return;
         JSONArray next = new JSONArray();
@@ -282,6 +319,12 @@ public class NativeStore {
                 JSONObject action = new JSONObject();
                 action.put("id", item.optString("id"));
                 action.put("type", item.optString("type"));
+                JSONObject rawPayload = item.optJSONObject("payload");
+                if (rawPayload != null) {
+                    action.put("payload", rawPayload);
+                    actions.put(action);
+                    continue;
+                }
                 JSONObject payload = new JSONObject();
                 payload.put("problem_id", item.optInt("problemId"));
                 payload.put("base_updated_at", item.optString("baseUpdatedAt"));
@@ -320,7 +363,8 @@ public class NativeStore {
                 {"prefs", "/notifications/preferences/"},
                 {"weak_topics", "/analytics/weak-topics/"},
                 {"streak", "/analytics/streak/"},
-                {"weekly_summary", "/analytics/weekly-summary/"}
+                {"weekly_summary", "/analytics/weekly-summary/"},
+                {"reviews", "/reviews/?page_size=100&ordering=due_at"}
         };
         for (String[] def : defs) {
             String raw = cacheData.optString(def[0], "");

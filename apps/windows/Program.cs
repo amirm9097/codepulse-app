@@ -18,7 +18,7 @@ namespace CodePulse
     {
         public const string DefaultUrl = "https://codepulse-app-ten.vercel.app";
         public const string DefaultApiBase = "https://codepulse-api-chi.vercel.app/api";
-        public const string AppVersion = "1.2.2";
+        public const string AppVersion = "1.3.0";
         public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunValue = "CODEPULSE";
 
@@ -283,6 +283,7 @@ namespace CodePulse
         private bool exiting;
         private bool sessionNoticeShown;
         private bool fullscreen;
+        private bool helloUnlocked;
         private FormWindowState stateBeforeFullscreen = FormWindowState.Normal;
         private string lastSiteUrl;
         private string lastSyncError = "";
@@ -563,6 +564,17 @@ namespace CodePulse
 
         private void OnLoad(object sender, EventArgs e)
         {
+            if (settings.AppLock && !startedAtLogin && !helloUnlocked)
+            {
+                Hide();
+                if (!WindowsHello.Verify(L("Unlock CODEPULSE", "باز کردن قفل کدپالس")))
+                {
+                    BeginInvoke((Action)Close);
+                    return;
+                }
+                helloUnlocked = true;
+                Show();
+            }
             // Hook the named event that lets a second app start (or a codepulse:// link) show this window.
             Thread listener = new Thread(delegate()
             {
@@ -978,6 +990,11 @@ namespace CodePulse
         private void ShowApp()
         {
             if (InvokeRequired) { BeginInvoke((Action)ShowApp); return; }
+            if (settings.AppLock && !helloUnlocked)
+            {
+                if (!WindowsHello.Verify(L("Unlock CODEPULSE", "باز کردن قفل کدپالس"))) return;
+                helloUnlocked = true;
+            }
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             ShowInTaskbar = true;
@@ -988,6 +1005,7 @@ namespace CodePulse
         private void HideToTray()
         {
             if (tray == null) return;
+            if (settings.AppLock) helloUnlocked = false;
             Hide();
             ShowInTaskbar = false;
             if (!settings.TrayHintShown)
@@ -1374,11 +1392,26 @@ namespace CodePulse
                     {
                         string key = Json.Str(args, "key");
                         object value = args.ContainsKey("value") ? args["value"] : null;
+                        if (key == "appLock" && value is bool && (bool)value)
+                        {
+                            if (!WindowsHello.IsAvailable())
+                            {
+                                Respond(id, false, null, "Windows Hello is not set up on this PC. Set up Windows Hello in Windows Settings first.");
+                                return;
+                            }
+                            if (!WindowsHello.Verify(L("Unlock CODEPULSE", "باز کردن قفل کدپالس")))
+                            {
+                                Respond(id, false, null, "Windows Hello check was cancelled.");
+                                return;
+                            }
+                            helloUnlocked = true;
+                        }
                         if (!settings.UpdateFromBridge(key, value))
                         {
                             Respond(id, false, null, "Unknown setting or invalid value.");
                             return;
                         }
+                        if (key == "appLock" && value is bool && !(bool)value) helloUnlocked = true;
                         if (key == "startupOnLogin")
                         {
                             Program.ApplyStartup(settings.StartupOnLogin);
@@ -1420,6 +1453,32 @@ namespace CodePulse
                         queue.AddBookmark(Json.Int(args, "problemId", 0), "Problem #" + Json.Int(args, "problemId", 0), Json.Bool(args, "bookmarked", false), Json.Str(args, "baseUpdatedAt"));
                         Respond(id, true, new Dictionary<string, object> { { "queued", true }, { "pending", queue.Count } }, null);
                         return;
+                    case "queueAction":
+                    {
+                        string actionType = Json.Str(args, "type");
+                        Dictionary<string, object> payload = Json.AsDict(args.ContainsKey("payload") ? args["payload"] : null);
+                        if (payload == null || !(actionType == "problem_notes" || actionType == "problem_bookmark" || actionType == "problem_status" || actionType == "review_complete" || actionType == "goal_progress"))
+                        {
+                            Respond(id, false, null, "Unknown offline action or invalid payload.");
+                            return;
+                        }
+                        queue.AddRaw(actionType, Json.Str(args, "title"), payload);
+                        Respond(id, true, new Dictionary<string, object> { { "queued", true }, { "pending", queue.Count } }, null);
+                        return;
+                    }
+                    case "shareText":
+                    {
+                        string text = Json.Str(args, "text");
+                        if (text.Length == 0)
+                        {
+                            Respond(id, false, null, "Nothing to share.");
+                            return;
+                        }
+                        try { Clipboard.SetText(text); } catch { }
+                        ShowBalloon("CODEPULSE", L("Summary copied to the clipboard.", "خلاصه در کلیپ‌بورد کپی شد."), "", null);
+                        Respond(id, true, BuildState(), null);
+                        return;
+                    }
                     case "goOnline":
                         // Trust the user's request and let the page load decide.
                         offlineByNetwork = false;
@@ -1595,6 +1654,8 @@ namespace CodePulse
                 { "trayAvailable", tray != null },
                 { "traySupported", true },
                 { "startupSupported", true },
+                { "appLockSupported", WindowsHello.IsAvailable() },
+                { "closedRemindersSupported", false },
                 { "notificationPermission", "granted" },
                 { "update", update },
                 { "lastUpdateCheckAt", string.IsNullOrEmpty(lastUpdateCheckAt) ? null : lastUpdateCheckAt },

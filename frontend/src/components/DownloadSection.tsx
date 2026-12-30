@@ -3,7 +3,7 @@
 import { Download, Monitor, Smartphone, Terminal } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
-const WINDOWS_INSTALLER = "/downloads/CODEPULSE-Setup-1.2.2.exe";
+const WINDOWS_INSTALLER = "/downloads/CODEPULSE-Setup-1.3.0.exe";
 const ANDROID_APK = "/downloads/CODEPULSE-android.apk";
 const LINUX_DEB = "/downloads/CODEPULSE-linux-x64.deb";
 

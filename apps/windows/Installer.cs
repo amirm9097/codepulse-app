@@ -13,7 +13,7 @@ namespace CodePulseSetup
     static class Program
     {
         public const string AppName = "CODEPULSE";
-        public const string AppVersion = "1.2.2";
+        public const string AppVersion = "1.3.0";
         public const string ExeName = "CODEPULSE.exe";
         public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CODEPULSE";
 

@@ -101,3 +101,89 @@ class OfflineSyncTests(TestCase):
     def test_rejects_too_many_actions(self):
         response = self._send([{"id": str(uuid.uuid4()), "type": "problem_notes", "payload": {}}] * 101)
         self.assertEqual(response.status_code, 400)
+
+    def test_marks_problem_solved_offline(self):
+        response = self._send([{
+            "id": str(uuid.uuid4()),
+            "type": "problem_status",
+            "payload": {"problem_id": self.problem.id, "status": "solved", "base_updated_at": self._updated_at()},
+        }])
+        result = response.data["results"][0]
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual(result["server"]["status"], "solved")
+        self.problem.refresh_from_db()
+        self.assertEqual(self.problem.status, Problem.Status.SOLVED)
+        self.assertIsNotNone(self.problem.solved_at)
+
+    def test_status_action_rejects_unknown_status(self):
+        response = self._send([{
+            "id": str(uuid.uuid4()),
+            "type": "problem_status",
+            "payload": {"problem_id": self.problem.id, "status": "done", "base_updated_at": self._updated_at()},
+        }])
+        self.assertEqual(response.data["results"][0]["status"], "invalid")
+
+    def test_completes_review_offline(self):
+        from apps.reviews.models import Review
+
+        review = Review.objects.create(user=self.user, problem=self.problem)
+        action = {
+            "id": str(uuid.uuid4()),
+            "type": "review_complete",
+            "payload": {"review_id": review.id, "rating": "good"},
+        }
+        result = self._send([action]).data["results"][0]
+        self.assertEqual(result["status"], "applied")
+        review.refresh_from_db()
+        self.assertEqual(review.last_rating, "good")
+        self.assertEqual(review.repetitions, 1)
+        self.assertEqual(self._send([action]).data["results"][0]["status"], "duplicate")
+
+    def test_completes_review_rejects_bad_rating(self):
+        from apps.reviews.models import Review
+
+        review = Review.objects.create(user=self.user, problem=self.problem)
+        response = self._send([{
+            "id": str(uuid.uuid4()),
+            "type": "review_complete",
+            "payload": {"review_id": review.id, "rating": "perfect"},
+        }])
+        self.assertEqual(response.data["results"][0]["status"], "invalid")
+
+    def test_logs_goal_progress_offline(self):
+        from apps.goals.models import Goal
+
+        goal = Goal.objects.create(user=self.user, title="Solve 10", target_value=10)
+        goal_base = self.client.get(f"/api/goals/{goal.id}/").data["updated_at"]
+        response = self._send([{
+            "id": str(uuid.uuid4()),
+            "type": "goal_progress",
+            "payload": {"goal_id": goal.id, "increment": 2, "note": "offline", "base_updated_at": goal_base},
+        }])
+        result = response.data["results"][0]
+        self.assertEqual(result["status"], "applied")
+        goal.refresh_from_db()
+        self.assertEqual(goal.current_value, 2)
+
+    def test_goal_progress_detects_conflict_and_overshoot(self):
+        from apps.goals.models import Goal
+
+        goal = Goal.objects.create(user=self.user, title="Solve 2", target_value=2)
+        stale = self.client.get(f"/api/goals/{goal.id}/").data["updated_at"]
+        goal.current_value = 1
+        goal.save()
+        conflict = self._send([{
+            "id": str(uuid.uuid4()),
+            "type": "goal_progress",
+            "payload": {"goal_id": goal.id, "increment": 1, "base_updated_at": stale},
+        }]).data["results"][0]
+        self.assertEqual(conflict["status"], "conflict")
+        fresh = self.client.get(f"/api/goals/{goal.id}/").data["updated_at"]
+        overshoot = self._send([{
+            "id": str(uuid.uuid4()),
+            "type": "goal_progress",
+            "payload": {"goal_id": goal.id, "increment": 5, "base_updated_at": fresh},
+        }]).data["results"][0]
+        self.assertEqual(overshoot["status"], "invalid")
+        goal.refresh_from_db()
+        self.assertEqual(goal.current_value, 1)
