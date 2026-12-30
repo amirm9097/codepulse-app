@@ -50,7 +50,7 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends Activity implements SyncManager.Host {
     private static final String DEFAULT_URL = "https://codepulse-app-ten.vercel.app";
-    private static final String DEFAULT_API = "https://codepulse-api.vercel.app/api";
+    private static final String DEFAULT_API = "https://codepulse-api-chi.vercel.app/api";
     private static final int BG = 0xFF080B09;
     private static final int GREEN = 0xFF4ADE80;
 
@@ -60,7 +60,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private Updater updater;
     private SyncManager sync;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private String version = "1.2.1";
+    private String version = "1.2.2";
     private String siteRoot;
     private String startUrl;
     private String apiBase;

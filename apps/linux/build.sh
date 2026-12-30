@@ -27,7 +27,7 @@ cp "$HERE/codepulse.png" "$BUILD/pkg/usr/share/icons/hicolor/256x256/apps/codepu
 
 cat > "$BUILD/pkg/DEBIAN/control" <<'EOF'
 Package: codepulse
-Version: 1.2.1
+Version: 1.2.2
 Section: utils
 Priority: optional
 Architecture: amd64

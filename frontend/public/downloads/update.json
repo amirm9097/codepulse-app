@@ -1,9 +1,9 @@
 {
-  "version": "1.2.1",
-  "latest_version": "1.2.1",
+  "version": "1.2.2",
+  "latest_version": "1.2.2",
   "min_supported_version": "1.0.0",
-  "release_date": "2026-12-28",
-  "release_notes": "Added background notifications for Android and Windows and daily smart reminders for reviews, streaks, and weak topics.",
+  "release_date": "2026-12-30",
+  "release_notes": "Fix app API address so offline sync saves data and shows the real last sync time.",
   "mandatory": false,
   "platforms": [
     "windows",
@@ -14,11 +14,11 @@
     {
       "platform": "windows",
       "architecture": "x64",
-      "file_name": "CODEPULSE-Setup-1.2.1.exe",
-      "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.1.exe",
+      "file_name": "CODEPULSE-Setup-1.2.2.exe",
+      "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-Setup-1.2.2.exe",
       "size": 11534336,
       "mime_type": "application/vnd.microsoft.portable-executable",
-      "sha256": "29269fe9b65013f59b87c9d3640e994092e14bd0281ed40307fd58e20cfd4596",
+      "sha256": "f37607f0c12266e7af2c045d53a5832d34d671ca1f297a5035c379df1b9da903",
       "mandatory": false
     },
     {
@@ -28,7 +28,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-android.apk",
       "size": 16777216,
       "mime_type": "application/vnd.android.package-archive",
-      "sha256": "09fcc38167eafc3514518791dc1fc138953bf6c93a2d7fe03984a6e2e77ba031",
+      "sha256": "58551061a34d9737f31580b332435a505d20139bf1558e0450cef8c8fd529c8f",
       "mandatory": false
     },
     {
@@ -38,7 +38,7 @@
       "download_url": "https://codepulse-app-ten.vercel.app/downloads/CODEPULSE-linux-x64.deb",
       "size": 8388608,
       "mime_type": "application/vnd.debian.binary-package",
-      "sha256": "66c8aaadc68de9ebedfb39f552bc1b228c4605e1441e02d22c8595fc443922b8",
+      "sha256": "487164e9bec0c9905f944daf8ec1b02c9b26f73d7ed62a606137333861ec9de6",
       "mandatory": false
     }
   ]

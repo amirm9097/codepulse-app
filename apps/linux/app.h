@@ -7,9 +7,9 @@
 #include <gio/gio.h>
 #include "json.h"
 
-#define CP_VERSION "1.2.1"
+#define CP_VERSION "1.2.2"
 #define CP_DEFAULT_URL "https://codepulse-app-ten.vercel.app"
-#define CP_DEFAULT_API "https://codepulse-api.vercel.app/api"
+#define CP_DEFAULT_API "https://codepulse-api-chi.vercel.app/api"
 
 typedef struct App App;
 typedef void (*AsyncResultFn)(App *app, const char *result, gpointer data);

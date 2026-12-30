@@ -17,8 +17,8 @@ namespace CodePulse
     static class Program
     {
         public const string DefaultUrl = "https://codepulse-app-ten.vercel.app";
-        public const string DefaultApiBase = "https://codepulse-api.vercel.app/api";
-        public const string AppVersion = "1.2.1";
+        public const string DefaultApiBase = "https://codepulse-api-chi.vercel.app/api";
+        public const string AppVersion = "1.2.2";
         public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunValue = "CODEPULSE";
 

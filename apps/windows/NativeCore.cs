@@ -612,7 +612,7 @@ namespace CodePulse
 
     public class ApiClient
     {
-        public static readonly string DefaultApiBase = "https://codepulse-api.vercel.app/api";
+        public static readonly string DefaultApiBase = "https://codepulse-api-chi.vercel.app/api";
         public string BaseUrl = DefaultApiBase;
         public bool SessionExpired = false;
         private readonly object tokenLock = new object();
