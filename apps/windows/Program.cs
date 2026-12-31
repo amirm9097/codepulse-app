@@ -254,15 +254,8 @@ namespace CodePulse
         private readonly WebView2 web = new WebView2();
         private readonly Panel offlineBar = new Panel();
         private readonly Label offlineLabel = new Label();
-        private readonly Button offlineSyncButton = new Button();
-        private readonly Button offlineOpenButton = new Button();
         private readonly Panel updateBar = new Panel();
         private readonly LinkLabel updateLink = new LinkLabel();
-        private readonly FlowLayoutPanel navBar = new FlowLayoutPanel();
-        private readonly Button navHomeButton = new Button();
-        private readonly Button navBackButton = new Button();
-        private readonly Button navForwardButton = new Button();
-        private readonly Button navReloadButton = new Button();
         private readonly AppSettings settings;
         private readonly OfflineCache cache;
         private readonly OfflineQueue queue;
@@ -280,7 +273,6 @@ namespace CodePulse
         private bool coreReady;
         private bool offlineByNetwork;
         private bool offlineByFailure;
-        private bool exiting;
         private bool sessionNoticeShown;
         private bool fullscreen;
         private bool helloUnlocked;
@@ -343,7 +335,7 @@ namespace CodePulse
             BackColor = Color.FromArgb(8, 11, 9);
             if (appIcon != null) Icon = appIcon;
             StartPosition = FormStartPosition.Manual;
-            bool placeOnScreen = settings.WindowX != 0 || settings.WindowY != 0;
+            bool placeOnScreen = settings.WindowPositionSaved;
             Rectangle saved = new Rectangle(settings.WindowX, settings.WindowY, settings.WindowWidth, settings.WindowHeight);
             if (placeOnScreen && Screen.AllScreens.Any(screen => screen.WorkingArea.IntersectsWith(saved)))
             {
@@ -358,65 +350,17 @@ namespace CodePulse
             web.DefaultBackgroundColor = Color.FromArgb(8, 11, 9);
             web.Dock = DockStyle.Fill;
 
-            navBar.Dock = DockStyle.Fill;
-            navBar.Height = 42;
-            navBar.MinimumSize = new Size(0, 42);
-            navBar.AutoSize = false;
-            navBar.FlowDirection = FlowDirection.LeftToRight;
-            navBar.WrapContents = false;
-            navBar.BackColor = Color.FromArgb(16, 32, 25);
-            navBar.Padding = new Padding(10, 6, 10, 6);
-            navBar.Margin = new Padding(0);
-            Label navBrand = new Label();
-            navBrand.Text = "CODEPULSE";
-            navBrand.ForeColor = Color.FromArgb(74, 222, 128);
-            navBrand.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            navBrand.AutoSize = true;
-            navBrand.Margin = new Padding(0, 6, 16, 0);
-            navBar.Controls.Add(navBrand);
-            ConfigureNavButton(navHomeButton, L("Home", "خانه"), 78);
-            navHomeButton.Click += delegate { NavigateTo(siteRoot + "/"); };
-            navBar.Controls.Add(navHomeButton);
-            ConfigureNavButton(navBackButton, L("Back", "عقب"), 78);
-            navBackButton.Click += delegate
-            {
-                if (coreReady && web.CoreWebView2.CanGoBack) web.CoreWebView2.GoBack();
-            };
-            navBar.Controls.Add(navBackButton);
-            ConfigureNavButton(navForwardButton, L("Forward", "جلو"), 86);
-            navForwardButton.Click += delegate
-            {
-                if (coreReady && web.CoreWebView2.CanGoForward) web.CoreWebView2.GoForward();
-            };
-            navBar.Controls.Add(navForwardButton);
-            ConfigureNavButton(navReloadButton, L("Reload", "بارگذاری"), 86);
-            navReloadButton.Click += delegate
-            {
-                if (coreReady) web.CoreWebView2.Reload();
-            };
-            navBar.Controls.Add(navReloadButton);
-
             offlineBar.Dock = DockStyle.Fill;
-            offlineBar.Height = 38;
+            offlineBar.Height = 32;
             offlineBar.Margin = new Padding(0);
             offlineBar.BackColor = Color.FromArgb(40, 32, 12);
             offlineBar.Visible = false;
             offlineLabel.Dock = DockStyle.Fill;
-            offlineLabel.TextAlign = ContentAlignment.MiddleLeft;
+            offlineLabel.TextAlign = ContentAlignment.MiddleCenter;
             offlineLabel.ForeColor = Color.FromArgb(232, 200, 120);
-            offlineLabel.Padding = new Padding(12, 0, 0, 0);
+            offlineLabel.Padding = new Padding(0);
             offlineLabel.Text = "";
-            ConfigureBarButton(offlineOpenButton, "Open online", 96);
-            offlineOpenButton.Click += delegate
-            {
-                offlineByNetwork = false;
-                NavigateTo(siteRoot + "/", true);
-            };
-            ConfigureBarButton(offlineSyncButton, "Sync now", 84);
-            offlineSyncButton.Click += delegate { StartSync(); };
             offlineBar.Controls.Add(offlineLabel);
-            offlineBar.Controls.Add(offlineOpenButton);
-            offlineBar.Controls.Add(offlineSyncButton);
 
             updateBar.BackColor = Color.FromArgb(18, 40, 27);
             updateBar.Height = 36;
@@ -435,16 +379,14 @@ namespace CodePulse
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
             layout.ColumnCount = 1;
-            layout.RowCount = 4;
+            layout.RowCount = 3;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-            layout.Controls.Add(navBar, 0, 0);
-            layout.Controls.Add(offlineBar, 0, 1);
-            layout.Controls.Add(updateBar, 0, 2);
-            layout.Controls.Add(web, 0, 3);
+            layout.Controls.Add(offlineBar, 0, 0);
+            layout.Controls.Add(updateBar, 0, 1);
+            layout.Controls.Add(web, 0, 2);
             Controls.Add(layout);
 
             CreateTray();
@@ -469,49 +411,6 @@ namespace CodePulse
                 if (settings.AutoUpdateChecks) StartUpdateCheck(false);
                 StartSync();
             };
-        }
-
-        private static void ConfigureNavButton(Button button, string text, int width)
-        {
-            button.Text = text;
-            button.Width = width;
-            button.Height = 28;
-            button.FlatStyle = FlatStyle.Flat;
-            button.BackColor = Color.FromArgb(27, 58, 41);
-            button.ForeColor = Color.FromArgb(74, 222, 128);
-            button.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            button.FlatAppearance.BorderColor = Color.FromArgb(45, 90, 64);
-            button.Margin = new Padding(0, 0, 6, 0);
-        }
-
-        private void UpdateNavButtons()
-        {
-            if (!coreReady)
-            {
-                navBackButton.Enabled = false;
-                navForwardButton.Enabled = false;
-                return;
-            }
-            try
-            {
-                navBackButton.Enabled = web.CoreWebView2.CanGoBack;
-                navForwardButton.Enabled = web.CoreWebView2.CanGoForward;
-            }
-            catch
-            {
-            }
-        }
-
-        private static void ConfigureBarButton(Button button, string text, int width)
-        {
-            button.Text = text;
-            button.Width = width;
-            button.Dock = DockStyle.Right;
-            button.FlatStyle = FlatStyle.Flat;
-            button.BackColor = Color.FromArgb(27, 58, 41);
-            button.ForeColor = Color.FromArgb(74, 222, 128);
-            button.FlatAppearance.BorderColor = Color.FromArgb(45, 90, 64);
-            button.Margin = new Padding(4, 5, 4, 5);
         }
 
         private string L(string en, string fa)
@@ -609,7 +508,8 @@ namespace CodePulse
             });
             listener.IsBackground = true;
             listener.Start();
-            if (startedAtLogin) BeginInvoke((Action)delegate { if (settings.MinimizeToTray) HideToTray(); });
+            if (startedAtLogin) BeginInvoke((Action)delegate { if (settings.StartupMinimized || settings.MinimizeToTray) HideToTray(); });
+            if (!startedAtLogin && !settings.FirstRunShown) BeginInvoke((Action)MaybeShowFirstRunPrompt);
             // Start WebView2 after the handle exists.
             BeginInvoke((Action)(async () => await InitializeWebView()));
         }
@@ -654,7 +554,6 @@ namespace CodePulse
                 core.ProcessFailed += OnProcessFailed;
                 core.WebMessageReceived += OnWebMessage;
                 core.NavigationCompleted += OnNavigationCompleted;
-                core.SourceChanged += delegate { UpdateNavButtons(); };
                 core.PermissionRequested += delegate(object s, CoreWebView2PermissionRequestedEventArgs args)
                 {
                     if (args.PermissionKind == CoreWebView2PermissionKind.ClipboardRead)
@@ -731,7 +630,6 @@ namespace CodePulse
 
         private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            UpdateNavButtons();
             if (e.IsSuccess)
             {
                 offlineByFailure = false;
@@ -933,19 +831,19 @@ namespace CodePulse
             }
             string stamp;
             lock (cache.Sync) stamp = cache.LastSync;
-            string when = L("never", "هرگز");
+            string text = L("You are offline", "آفلاین هستید");
             if (!string.IsNullOrEmpty(stamp))
             {
+                string when = stamp;
                 DateTimeOffset parsed;
                 if (DateTimeOffset.TryParse(stamp, System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.AssumeUniversal, out parsed))
                 {
                     when = parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
                 }
+                text += " · " + L("Data from the last sync: ", "داده‌های آخرین همگام‌سازی: ") + when;
             }
-            string prefix = offlineByNetwork ? L("You are offline.", "آفلاین هستید.") : L("Cannot reach CODEPULSE.", "به کدپالس نمی‌رسیم.");
-            offlineLabel.Text = prefix + " " + L("Last sync", "آخرین همگام‌سازی") + ": " + when;
-            offlineSyncButton.Enabled = HasNetwork();
+            offlineLabel.Text = text;
             offlineBar.Visible = true;
         }
 
@@ -1018,46 +916,52 @@ namespace CodePulse
 
         private void OnResize(object sender, EventArgs e)
         {
-            if (WindowState == FormWindowState.Minimized && (settings.MinimizeToTray || settings.BackgroundNotifications) && tray != null)
+            if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && tray != null)
             {
                 HideToTray();
             }
         }
 
+        private void SaveWindowPlacement()
+        {
+            lock (settings.Sync)
+            {
+                Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                if (bounds.Width >= MinimumSize.Width && bounds.Height >= MinimumSize.Height)
+                {
+                    settings.WindowX = bounds.X;
+                    settings.WindowY = bounds.Y;
+                    settings.WindowWidth = bounds.Width;
+                    settings.WindowHeight = bounds.Height;
+                    settings.WindowPositionSaved = true;
+                }
+                settings.WindowMaximized = WindowState == FormWindowState.Maximized;
+                settings.Save();
+            }
+        }
+
+        private void MaybeShowFirstRunPrompt()
+        {
+            if (settings.FirstRunShown) return;
+            settings.FirstRunShown = true;
+            settings.Save();
+            DialogResult answer = MessageBox.Show(this,
+                L("Start CODEPULSE when you sign in to Windows?", "کدپالس هنگام ورود به ویندوز اجرا شود؟"),
+                "CODEPULSE", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            settings.StartupOnLogin = answer == DialogResult.Yes;
+            settings.Save();
+            Program.ApplyStartup(settings.StartupOnLogin);
+            if (startupMenuItem != null) startupMenuItem.Checked = settings.StartupOnLogin;
+        }
+
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
-            if (!exiting && e.CloseReason == CloseReason.UserClosing && (settings.CloseToTray || settings.BackgroundNotifications) && tray != null)
-            {
-                e.Cancel = true;
-                HideToTray();
-                return;
-            }
-            if (!exiting && settings.WindowMaximized == false && WindowState == FormWindowState.Normal)
-            {
-                lock (settings.Sync)
-                {
-                    settings.WindowX = Left;
-                    settings.WindowY = Top;
-                    settings.WindowWidth = Width;
-                    settings.WindowHeight = Height;
-                    settings.WindowMaximized = false;
-                    settings.Save();
-                }
-            }
-            else if (!exiting)
-            {
-                lock (settings.Sync)
-                {
-                    settings.WindowMaximized = WindowState == FormWindowState.Maximized;
-                    settings.Save();
-                }
-            }
+            if (!IsDisposed) SaveWindowPlacement();
             Cleanup();
         }
 
         private void ExitApp()
         {
-            exiting = true;
             Close();
             Application.Exit();
         }
@@ -1361,7 +1265,6 @@ namespace CodePulse
                 launch.UseShellExecute = false;
                 launch.WorkingDirectory = Path.GetTempPath();
                 Process.Start(launch);
-                exiting = true;
                 Close();
                 Application.Exit();
             }

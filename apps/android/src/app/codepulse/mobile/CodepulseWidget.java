@@ -12,17 +12,18 @@ import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.Calendar;
-
 /** Home-screen widget: today's plan, streak, solved count, and next contest countdown. */
 public class CodepulseWidget extends AppWidgetProvider {
-    private static final int REQUEST_CODE = 7001;
+    private static final int REQUEST_ROOT = 7001;
+    private static final int REQUEST_PLAN = 7011;
+    private static final int REQUEST_STREAK = 7012;
+    private static final int REQUEST_SOLVED = 7013;
+    private static final int REQUEST_CONTEST = 7014;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         try {
-            RemoteViews views = buildViews(context);
-            for (int id : appWidgetIds) manager.updateAppWidget(id, views);
+            for (int id : appWidgetIds) manager.updateAppWidget(id, buildViews(context));
         } catch (Exception ignored) {
             // Ignore widget update failures.
         }
@@ -34,8 +35,7 @@ public class CodepulseWidget extends AppWidgetProvider {
             if (manager == null) return;
             int[] ids = manager.getAppWidgetIds(new ComponentName(context, CodepulseWidget.class));
             if (ids == null || ids.length == 0) return;
-            RemoteViews views = buildViews(context);
-            for (int id : ids) manager.updateAppWidget(id, views);
+            for (int id : ids) manager.updateAppWidget(id, buildViews(context));
         } catch (Exception ignored) {
             // Widgets are optional.
         }
@@ -45,10 +45,25 @@ public class CodepulseWidget extends AppWidgetProvider {
         return context.getResources().getIdentifier(name, type, context.getPackageName());
     }
 
+    private static String widgetSize(NativeStore store) {
+        String size = store.getString("widget_size", "medium");
+        if (!"small".equals(size) && !"large".equals(size)) size = "medium";
+        return size;
+    }
+
+    private static String layoutName(String size) {
+        if ("small".equals(size)) return "widget_codepulse_small";
+        if ("large".equals(size)) return "widget_codepulse_large";
+        return "widget_codepulse_medium";
+    }
+
     private static RemoteViews buildViews(Context context) {
-        int layout = resId(context, "widget_codepulse", "layout");
-        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
         NativeStore store = new NativeStore(context);
+        String size = widgetSize(store);
+        int layout = resId(context, layoutName(size), "layout");
+        if (layout == 0) layout = resId(context, "widget_codepulse_medium", "layout");
+        if (layout == 0) layout = resId(context, "widget_codepulse", "layout");
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
 
         JSONObject overview = parseObject(store.cacheGet("overview"));
         JSONObject stats = overview.optJSONObject("stats");
@@ -70,29 +85,55 @@ public class CodepulseWidget extends AppWidgetProvider {
         String streakText = "Streak: " + streakDays + (streakDays == 1 ? " day" : " days");
         String solvedText = solved >= 0 ? "Solved: " + solved : "Solved: —";
         String contestText = nextContestText(contests);
+        String content = store.getString("widget_content", "all");
+        boolean showAll = "all".equals(content);
+
+        // Size controls which rows show when "All information" is selected:
+        // small = today's plan, medium = plan and next contest, large = everything.
+        boolean showPlan = "plan".equals(content) || showAll;
+        boolean showContest = "contest".equals(content) || (showAll && !"small".equals(size));
+        boolean showStreak = "streak".equals(content) || (showAll && "large".equals(size));
+        boolean showSolved = "solved".equals(content) || (showAll && "large".equals(size));
 
         setText(views, context, "widget_plan", planText);
         setText(views, context, "widget_streak", streakText);
         setText(views, context, "widget_solved", solvedText);
         setText(views, context, "widget_contest", contestText);
+        setVisible(views, context, "widget_plan", showPlan);
+        setVisible(views, context, "widget_streak", showStreak);
+        setVisible(views, context, "widget_solved", showSolved);
+        setVisible(views, context, "widget_contest", showContest);
 
-        int root = resId(context, "widget_root", "id");
-        if (root != 0) {
-            Intent open = new Intent(context, MainActivity.class);
-            open.setAction(Intent.ACTION_VIEW);
-            open.setData(Uri.parse("codepulse://dashboard"));
-            open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (android.os.Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent pending = PendingIntent.getActivity(context, REQUEST_CODE, open, flags);
-            views.setOnClickPendingIntent(root, pending);
-        }
+        // Each row opens its own page; the empty background opens the dashboard.
+        setClick(context, views, "widget_root", "codepulse://dashboard", REQUEST_ROOT);
+        setClick(context, views, "widget_plan", "codepulse://daily", REQUEST_PLAN);
+        setClick(context, views, "widget_streak", "codepulse://dashboard", REQUEST_STREAK);
+        setClick(context, views, "widget_solved", "codepulse://analytics", REQUEST_SOLVED);
+        setClick(context, views, "widget_contest", "codepulse://contests", REQUEST_CONTEST);
         return views;
     }
 
     private static void setText(RemoteViews views, Context context, String name, String text) {
         int id = resId(context, name, "id");
         if (id != 0) views.setTextViewText(id, text);
+    }
+
+    private static void setVisible(RemoteViews views, Context context, String name, boolean visible) {
+        int id = resId(context, name, "id");
+        if (id != 0) views.setViewVisibility(id, visible ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
+    private static void setClick(Context context, RemoteViews views, String name, String route, int requestCode) {
+        int id = resId(context, name, "id");
+        if (id == 0) return;
+        Intent open = new Intent(context, MainActivity.class);
+        open.setAction(Intent.ACTION_VIEW);
+        open.setData(Uri.parse(route));
+        open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (android.os.Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pending = PendingIntent.getActivity(context, requestCode, open, flags);
+        views.setOnClickPendingIntent(id, pending);
     }
 
     private static String nextContestText(JSONArray contests) {

@@ -49,6 +49,7 @@ public class ClosedReminders {
     public static void run(Context context, NativeStore store, Notifier notifier) {
         try {
             if (!store.getBool("notifications", true)) return;
+            if (Notifier.localQuietHoursActive(store)) return;
             JSONObject prefs = parseObject(store.cacheGet("prefs"));
             boolean contestReminders = store.getBool("contest_reminders", true)
                     && prefs.optBoolean("competition", true);

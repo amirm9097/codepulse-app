@@ -180,13 +180,16 @@ namespace CodePulse
         public bool ContestReminders = true;
         public bool DailyReminders = true;
         public string DailyReminderTime = "19:00";
+        public bool QuietHours = false;
+        public string QuietStart = "22:00";
+        public string QuietEnd = "07:00";
         public bool AutoUpdateChecks = true;
         public bool OfflineSync = true;
-        public bool BackgroundNotifications = false;
+        public bool BackgroundNotifications = true;
         public bool AppLock = false;
         public bool StartupOnLogin = false;
-        public bool MinimizeToTray = true;
-        public bool CloseToTray = true;
+        public bool StartupMinimized = false;
+        public bool MinimizeToTray = false;
         public string LastPollAt = "";
         public List<int> SeenNotificationIds = new List<int>();
         public List<string> SeenContestKeys = new List<string>();
@@ -197,7 +200,9 @@ namespace CodePulse
         public int WindowWidth = 1280;
         public int WindowHeight = 820;
         public bool WindowMaximized = false;
+        public bool WindowPositionSaved = false;
         public bool TrayHintShown = false;
+        public bool FirstRunShown = false;
 
         public static AppSettings Load()
         {
@@ -212,13 +217,18 @@ namespace CodePulse
                 settings.DailyReminders = Json.Bool(dict, "dailyReminders", true);
                 string time = Json.Str(dict, "dailyReminderTime");
                 if (IsValidTime(time)) settings.DailyReminderTime = time;
+                settings.QuietHours = Json.Bool(dict, "quietHours", false);
+                string quietStart = Json.Str(dict, "quietStart");
+                if (IsValidTime(quietStart)) settings.QuietStart = quietStart;
+                string quietEnd = Json.Str(dict, "quietEnd");
+                if (IsValidTime(quietEnd)) settings.QuietEnd = quietEnd;
                 settings.AutoUpdateChecks = Json.Bool(dict, "autoUpdateChecks", true);
                 settings.OfflineSync = Json.Bool(dict, "offlineSync", true);
-                settings.BackgroundNotifications = Json.Bool(dict, "backgroundNotifications", false);
+                settings.BackgroundNotifications = Json.Bool(dict, "backgroundNotifications", true);
                 settings.AppLock = Json.Bool(dict, "appLock", false);
                 settings.StartupOnLogin = Json.Bool(dict, "startupOnLogin", false);
-                settings.MinimizeToTray = Json.Bool(dict, "minimizeToTray", true);
-                settings.CloseToTray = Json.Bool(dict, "closeToTray", true);
+                settings.StartupMinimized = Json.Bool(dict, "startupMinimized", false);
+                settings.MinimizeToTray = Json.Bool(dict, "minimizeToTray", false);
                 settings.LastPollAt = Json.Str(dict, "lastPollAt");
                 settings.LastDailyReminderDate = Json.Str(dict, "lastDailyReminderDate");
                 settings.LastLanguage = Json.Str(dict, "lastLanguage") == "fa" ? "fa" : "en";
@@ -227,7 +237,9 @@ namespace CodePulse
                 settings.WindowWidth = Math.Max(360, Json.Int(dict, "windowWidth", 1280));
                 settings.WindowHeight = Math.Max(480, Json.Int(dict, "windowHeight", 820));
                 settings.WindowMaximized = Json.Bool(dict, "windowMaximized", false);
+                settings.WindowPositionSaved = Json.Bool(dict, "windowPositionSaved", settings.WindowX != 0 || settings.WindowY != 0);
                 settings.TrayHintShown = Json.Bool(dict, "trayHintShown", false);
+                settings.FirstRunShown = Json.Bool(dict, "firstRunShown", false);
                 if (dict.ContainsKey("seenNotificationIds") && dict["seenNotificationIds"] != null)
                 {
                     object[] raw = Json.AsList(dict["seenNotificationIds"]);
@@ -267,6 +279,25 @@ namespace CodePulse
                 && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
         }
 
+        /** True while the user's local quiet hours are active. */
+        public bool InLocalQuietHours()
+        {
+            if (!QuietHours) return false;
+            int start = ParseMinutes(QuietStart, 22 * 60);
+            int end = ParseMinutes(QuietEnd, 7 * 60);
+            if (start == end) return false;
+            int now = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
+            if (start < end) return now >= start && now < end;
+            return now >= start || now < end;
+        }
+
+        private static int ParseMinutes(string value, int fallback)
+        {
+            if (!IsValidTime(value)) return fallback;
+            return int.Parse(value.Substring(0, 2), CultureInfo.InvariantCulture) * 60
+                + int.Parse(value.Substring(3, 2), CultureInfo.InvariantCulture);
+        }
+
         public void Save()
         {
             lock (Sync)
@@ -279,13 +310,16 @@ namespace CodePulse
                         { "contestReminders", ContestReminders },
                         { "dailyReminders", DailyReminders },
                         { "dailyReminderTime", DailyReminderTime },
+                        { "quietHours", QuietHours },
+                        { "quietStart", QuietStart },
+                        { "quietEnd", QuietEnd },
                         { "autoUpdateChecks", AutoUpdateChecks },
                         { "offlineSync", OfflineSync },
                         { "backgroundNotifications", BackgroundNotifications },
                         { "appLock", AppLock },
                         { "startupOnLogin", StartupOnLogin },
+                        { "startupMinimized", StartupMinimized },
                         { "minimizeToTray", MinimizeToTray },
-                        { "closeToTray", CloseToTray },
                         { "lastPollAt", LastPollAt },
                         { "seenNotificationIds", SeenNotificationIds },
                         { "seenContestKeys", SeenContestKeys },
@@ -296,7 +330,9 @@ namespace CodePulse
                         { "windowWidth", WindowWidth },
                         { "windowHeight", WindowHeight },
                         { "windowMaximized", WindowMaximized },
-                        { "trayHintShown", TrayHintShown }
+                        { "windowPositionSaved", WindowPositionSaved },
+                        { "trayHintShown", TrayHintShown },
+                        { "firstRunShown", FirstRunShown }
                     };
                     Directory.CreateDirectory(AppPaths.Roaming);
                     File.WriteAllText(AppPaths.SettingsFile, Json.Serialize(dict), new UTF8Encoding(false));
@@ -320,13 +356,25 @@ namespace CodePulse
                         if (!IsValidTime(Convert.ToString(value, CultureInfo.InvariantCulture))) return false;
                         DailyReminderTime = Convert.ToString(value, CultureInfo.InvariantCulture);
                         break;
+                    case "quietHours": QuietHours = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
+                    case "quietStart":
+                        if (!IsValidTime(Convert.ToString(value, CultureInfo.InvariantCulture))) return false;
+                        QuietStart = Convert.ToString(value, CultureInfo.InvariantCulture);
+                        break;
+                    case "quietEnd":
+                        if (!IsValidTime(Convert.ToString(value, CultureInfo.InvariantCulture))) return false;
+                        QuietEnd = Convert.ToString(value, CultureInfo.InvariantCulture);
+                        break;
                     case "autoUpdateChecks": AutoUpdateChecks = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "offlineSync": OfflineSync = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "backgroundNotifications": BackgroundNotifications = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "appLock": AppLock = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
-                    case "startupOnLogin": StartupOnLogin = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
+                    case "startupOnLogin":
+                        StartupOnLogin = Convert.ToBoolean(value, CultureInfo.InvariantCulture);
+                        FirstRunShown = true;
+                        break;
+                    case "startupMinimized": StartupMinimized = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     case "minimizeToTray": MinimizeToTray = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
-                    case "closeToTray": CloseToTray = Convert.ToBoolean(value, CultureInfo.InvariantCulture); break;
                     default: return false;
                 }
             }
@@ -344,14 +392,19 @@ namespace CodePulse
                     { "contestReminders", ContestReminders },
                     { "dailyReminders", DailyReminders },
                     { "dailyReminderTime", DailyReminderTime },
+                    { "quietHours", QuietHours },
+                    { "quietStart", QuietStart },
+                    { "quietEnd", QuietEnd },
                     { "autoUpdateChecks", AutoUpdateChecks },
                     { "offlineSync", OfflineSync },
                     { "backgroundNotifications", BackgroundNotifications },
                     { "appLock", AppLock },
                     { "closedReminders", false },
                     { "startupOnLogin", StartupOnLogin },
+                    { "startupMinimized", StartupMinimized },
                     { "minimizeToTray", MinimizeToTray },
-                    { "closeToTray", CloseToTray }
+                    { "widgetContent", "all" },
+                    { "widgetSize", "medium" }
                 };
             }
         }
@@ -1081,9 +1134,10 @@ namespace CodePulse
             if (settings.SeenNotificationIds.Count > 500) settings.SeenNotificationIds.RemoveAt(0);
         }
 
-        private static bool InQuietHours(Dictionary<string, object> prefs, string kind)
+        private bool InQuietHours(Dictionary<string, object> prefs, string kind)
         {
             if (kind == "account" || kind == "system") return false;
+            if (settings.InLocalQuietHours()) return true;
             if (!prefs.ContainsKey("quiet_start") || !prefs.ContainsKey("quiet_end")) return false;
             if (prefs["quiet_start"] == null || prefs["quiet_end"] == null) return false;
             int start = Json.Int(prefs, "quiet_start", -1);

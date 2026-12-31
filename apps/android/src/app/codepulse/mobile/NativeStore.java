@@ -88,6 +88,7 @@ public class NativeStore {
         if ("backgroundNotifications".equals(bridgeKey)) return "background_notifications";
         if ("appLock".equals(bridgeKey)) return "app_lock";
         if ("closedReminders".equals(bridgeKey)) return "closed_reminders";
+        if ("quietHours".equals(bridgeKey)) return "quiet_hours";
         return null;
     }
 

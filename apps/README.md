@@ -36,7 +36,7 @@ Open CODEPULSE > Settings > Application. The tab appears only when the page runs
 - Notifications, contest reminders, daily reminders, daily reminder time, notification permission state.
 - Automatic update checks, manual update check, update download/install with progress and release notes.
 - Offline mode, connection state, last sync time, pending actions, sync conflicts, **Sync now**, **Clear cache**.
-- Desktop: start with the computer (off by default), minimize to tray, close button to tray.
+- Desktop: start with the computer (off by default), minimize to tray.
 - Android: share CODEPULSE.
 
 Settings files:
@@ -107,7 +107,7 @@ When the connection returns, the app syncs automatically, removes applied/duplic
 3. Use `Browse...` to choose another install folder. Use `Create a desktop shortcut` to add or skip the Desktop shortcut.
 4. The installer shows a progress bar and takes a few seconds to install. Then press `Finish`.
 
-Additional features: custom top navigation bar (Home, Back, Forward, Reload); tray icon with Open, Dashboard, Daily Practice, Upcoming Contests, Notifications, Application Settings, Check for Updates, Start with the computer, and Exit; minimize/close to tray; window position, size, and maximized state saved; DPI awareness (PerMonitorV2); crash recovery reload; keyboard shortcuts (`F5`/`Ctrl+R`, `F11`, `Ctrl++`, `Ctrl+-`, `Ctrl+0`, `Alt+Left/Right`, `Ctrl+Shift+C` copy link); download Save dialog and open saved file; `codepulse://` deep links (registered by the installer).
+Additional features: custom top navigation bar (Home, Back, Forward, Reload); tray icon with Open, Dashboard, Daily Practice, Upcoming Contests, Notifications, Application Settings, Check for Updates, Start with the computer, and Exit; minimize to tray; window position, size, and maximized state saved; DPI awareness (PerMonitorV2); crash recovery reload; keyboard shortcuts (`F5`/`Ctrl+R`, `F11`, `Ctrl++`, `Ctrl+-`, `Ctrl+0`, `Alt+Left/Right`, `Ctrl+Shift+C` copy link); download Save dialog and open saved file; `codepulse://` deep links (registered by the installer).
 
 The app uses .NET Framework 4.8 and WebView2. To rebuild with Git Bash:
 

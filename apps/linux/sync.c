@@ -1,4 +1,5 @@
 #include "app.h"
+#include "quiet_hours.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -49,8 +50,18 @@ static char *route_for(const char *kind, const char *url)
 
 static gboolean in_quiet_hours(App *app, const JVal *prefs, const char *kind)
 {
-    (void)app;
     if (kind != NULL && (strcmp(kind, "account") == 0 || strcmp(kind, "system") == 0)) return FALSE;
+    if (settings_bool(app, "quiet_hours", FALSE)) {
+        char *start_text = settings_string(app, "quiet_start", "22:00");
+        char *end_text = settings_string(app, "quiet_end", "07:00");
+        GDateTime *local_now = g_date_time_new_now_local();
+        int now_minutes = g_date_time_get_hour(local_now) * 60 + g_date_time_get_minute(local_now);
+        g_date_time_unref(local_now);
+        gboolean active = quiet_hours_active(1, start_text, end_text, now_minutes) != 0;
+        g_free(start_text);
+        g_free(end_text);
+        if (active) return TRUE;
+    }
     JVal *start = j_get(prefs, "quiet_start");
     JVal *end = j_get(prefs, "quiet_end");
     if (start == NULL || end == NULL || start->type != J_NUM || end->type != J_NUM) return FALSE;

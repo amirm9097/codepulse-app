@@ -56,15 +56,8 @@ struct App {
     GtkWidget *window;
     GtkWidget *web;
     GtkWidget *bars;
-    GtkWidget *nav_bar;
-    GtkWidget *nav_home_btn;
-    GtkWidget *nav_back_btn;
-    GtkWidget *nav_forward_btn;
-    GtkWidget *nav_reload_btn;
     GtkWidget *offline_bar;
     GtkWidget *offline_label;
-    GtkWidget *offline_sync_btn;
-    GtkWidget *offline_online_btn;
     GtkWidget *update_bar;
     GtkWidget *update_label;
     GtkWidget *update_open_btn;

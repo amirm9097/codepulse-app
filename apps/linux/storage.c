@@ -97,15 +97,21 @@ gboolean setting_from_bridge(App *app, const char *bridge_key, const JVal *value
         cp_settings_save(app);
         return TRUE;
     }
+    if (strcmp(bridge_key, "quietStart") == 0 || strcmp(bridge_key, "quietEnd") == 0) {
+        if (text == NULL || !time_is_valid(text)) return FALSE;
+        settings_set_string(app, strcmp(bridge_key, "quietStart") == 0 ? "quiet_start" : "quiet_end", text);
+        cp_settings_save(app);
+        return TRUE;
+    }
     const char *key = NULL;
     if (strcmp(bridge_key, "notifications") == 0) key = "notifications";
     else if (strcmp(bridge_key, "contestReminders") == 0) key = "contest_reminders";
     else if (strcmp(bridge_key, "dailyReminders") == 0) key = "daily_reminders";
+    else if (strcmp(bridge_key, "quietHours") == 0) key = "quiet_hours";
     else if (strcmp(bridge_key, "autoUpdateChecks") == 0) key = "auto_update";
     else if (strcmp(bridge_key, "offlineSync") == 0) key = "offline_sync";
     else if (strcmp(bridge_key, "startupOnLogin") == 0) key = "startup_on_login";
     else if (strcmp(bridge_key, "minimizeToTray") == 0) key = "minimize_tray";
-    else if (strcmp(bridge_key, "closeToTray") == 0) key = "close_tray";
     if (key == NULL || !is_bool) return FALSE;
     settings_set_bool(app, key, bool_value);
     cp_settings_save(app);

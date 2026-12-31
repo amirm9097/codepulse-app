@@ -278,6 +278,15 @@ public class Notifier {
     // ---------- poll handling ----------
 
     /** Handles the result of the JS poll (prefs, unread notifications, upcoming contests). */
+    /** True while the user's local quiet hours are active. */
+    public static boolean localQuietHoursActive(NativeStore store) {
+        if (store == null || !store.getBool("quiet_hours", false)) return false;
+        Calendar now = Calendar.getInstance();
+        int nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        return QuietHours.active(true, store.getString("quiet_start", "22:00"),
+                store.getString("quiet_end", "07:00"), nowMin);
+    }
+
     public void handlePoll(String prefsRaw, String listRaw, String contestsRaw) {
         try {
             JSONObject prefs = new JSONObject(prefsRaw == null ? "{}" : prefsRaw);
@@ -381,6 +390,7 @@ public class Notifier {
     /** Fires the local daily practice reminder once per day at the chosen time (also works offline). */
     public void maybeDailyReminder(String reminderTime) {
         if (!store.getBool("notifications", true) || !store.getBool("daily_reminders", true)) return;
+        if (localQuietHoursActive(store)) return;
         if (!NativeStore.validTime(reminderTime)) reminderTime = "19:00";
         int hour = Integer.parseInt(reminderTime.substring(0, 2));
         int minute = Integer.parseInt(reminderTime.substring(3, 5));
@@ -438,8 +448,9 @@ public class Notifier {
         return "/settings?tab=notifications";
     }
 
-    private static boolean inQuietHours(JSONObject prefs, String kind) {
+    private boolean inQuietHours(JSONObject prefs, String kind) {
         if ("account".equals(kind) || "system".equals(kind)) return false;
+        if (localQuietHoursActive(store)) return true;
         if (!prefs.has("quiet_start") || !prefs.has("quiet_end")) return false;
         if (prefs.isNull("quiet_start") || prefs.isNull("quiet_end")) return false;
         int start = prefs.optInt("quiet_start", -1);

@@ -18,14 +18,19 @@ export type NativeSettings = {
   contestReminders: boolean;
   dailyReminders: boolean;
   dailyReminderTime: string;
+  quietHours: boolean;
+  quietStart: string;
+  quietEnd: string;
   autoUpdateChecks: boolean;
   offlineSync: boolean;
   backgroundNotifications: boolean;
   appLock: boolean;
   closedReminders: boolean;
   startupOnLogin: boolean;
+  startupMinimized: boolean;
   minimizeToTray: boolean;
-  closeToTray: boolean;
+  widgetContent: string;
+  widgetSize: string;
 };
 
 export type NativeStatus = {

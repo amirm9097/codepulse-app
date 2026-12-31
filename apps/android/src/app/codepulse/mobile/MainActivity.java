@@ -72,7 +72,6 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private String noticeRoute = "";
     private LinearLayout offlineBar;
     private TextView offlineText;
-    private Button offlineSyncBtn;
     private LinearLayout updateBar;
     private TextView updateText;
 
@@ -270,30 +269,11 @@ public class MainActivity extends Activity implements SyncManager.Host {
         offlineBar = new LinearLayout(this);
         offlineBar.setOrientation(LinearLayout.HORIZONTAL);
         offlineBar.setBackgroundColor(0xFF2B230D);
-        offlineBar.setGravity(Gravity.CENTER_VERTICAL);
+        offlineBar.setGravity(Gravity.CENTER);
         offlineBar.setPadding(dp(4), dp(4), dp(4), dp(4));
         offlineText = barText(0xFFE8C878);
+        offlineText.setGravity(Gravity.CENTER);
         offlineBar.addView(offlineText);
-        offlineSyncBtn = barButton("Sync now", GREEN);
-        offlineSyncBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                sync.sync(null);
-            }
-        });
-        offlineBar.addView(offlineSyncBtn);
-        Button onlineBtn = barButton("Open online", GREEN);
-        onlineBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                // The user asked to go online. Try the real page even if the system
-                // still reports no network; a failed load falls back to the offline page.
-                networkAvailable = true;
-                offlineByFailure = false;
-                navigateTo(siteRoot + "/");
-            }
-        });
-        offlineBar.addView(onlineBtn);
         offlineBar.setVisibility(View.GONE);
         root.addView(offlineBar);
 
@@ -475,11 +455,10 @@ public class MainActivity extends Activity implements SyncManager.Host {
         if (!fallback) {
             offlineBar.setVisibility(View.GONE);
         } else {
-            String last = store.lastSync();
-            String when = (last == null || last.isEmpty()) ? "never" : last;
-            String prefix = networkAvailable ? "Cannot reach CODEPULSE." : "You are offline.";
-            offlineText.setText(prefix + " Last sync: " + when);
-            offlineSyncBtn.setEnabled(networkAvailable);
+            String when = formatSyncTime(store.lastSync());
+            String text = "You are offline";
+            if (!when.isEmpty()) text += " · Data from the last sync: " + when;
+            offlineText.setText(text);
             offlineBar.setVisibility(showingOfflineFallback ? View.GONE : View.VISIBLE);
         }
         if (updater != null && updater.isChecked() && updater.isAvailable()) {
@@ -490,6 +469,20 @@ public class MainActivity extends Activity implements SyncManager.Host {
             updateBar.setVisibility(View.VISIBLE);
         } else {
             updateBar.setVisibility(View.GONE);
+        }
+    }
+
+    private String formatSyncTime(String stamp) {
+        if (stamp == null || stamp.isEmpty()) return "";
+        try {
+            long ms = NativeStore.parseIso(stamp);
+            if (ms <= 0) return stamp;
+            String language = store == null ? "en" : store.getString("language", "en");
+            java.util.Locale locale = "fa".equals(language) ? new java.util.Locale("fa", "IR") : java.util.Locale.US;
+            return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, locale)
+                    .format(new java.util.Date(ms));
+        } catch (Exception ignored) {
+            return stamp;
         }
     }
 
@@ -883,14 +876,19 @@ public class MainActivity extends Activity implements SyncManager.Host {
             settings.put("contestReminders", store.getBool("contest_reminders", true));
             settings.put("dailyReminders", store.getBool("daily_reminders", true));
             settings.put("dailyReminderTime", store.getString("daily_reminder_time", "19:00"));
+            settings.put("quietHours", store.getBool("quiet_hours", false));
+            settings.put("quietStart", store.getString("quiet_start", "22:00"));
+            settings.put("quietEnd", store.getString("quiet_end", "07:00"));
             settings.put("autoUpdateChecks", store.getBool("auto_update", true));
             settings.put("offlineSync", store.getBool("offline_sync", true));
-            settings.put("backgroundNotifications", store.getBool("background_notifications", false));
+            settings.put("backgroundNotifications", store.getBool("background_notifications", true));
             settings.put("appLock", store.getBool("app_lock", false));
             settings.put("closedReminders", store.getBool("closed_reminders", true));
             settings.put("startupOnLogin", false);
+            settings.put("startupMinimized", false);
             settings.put("minimizeToTray", false);
-            settings.put("closeToTray", false);
+            settings.put("widgetContent", store.getString("widget_content", "all"));
+            settings.put("widgetSize", store.getString("widget_size", "medium"));
             out.put("settings", settings);
 
             JSONObject status = new JSONObject();
@@ -942,6 +940,29 @@ public class MainActivity extends Activity implements SyncManager.Host {
                         return;
                     }
                     store.setString("daily_reminder_time", (String) value);
+                } else if ("quietStart".equals(key) || "quietEnd".equals(key)) {
+                    if (!(value instanceof String) || !NativeStore.validTime((String) value)) {
+                        respondError(id, "The quiet hours time is not valid. Use HH:MM.");
+                        return;
+                    }
+                    store.setString("quietStart".equals(key) ? "quiet_start" : "quiet_end", (String) value);
+                } else if ("widgetContent".equals(key)) {
+                    String choice = value instanceof String ? (String) value : "";
+                    if (!"all".equals(choice) && !"plan".equals(choice) && !"streak".equals(choice)
+                            && !"solved".equals(choice) && !"contest".equals(choice)) {
+                        respondError(id, "Unknown widget option.");
+                        return;
+                    }
+                    store.setString("widget_content", choice);
+                    CodepulseWidget.updateAll(this);
+                } else if ("widgetSize".equals(key)) {
+                    String choice = value instanceof String ? (String) value : "";
+                    if (!"small".equals(choice) && !"medium".equals(choice) && !"large".equals(choice)) {
+                        respondError(id, "Unknown widget size.");
+                        return;
+                    }
+                    store.setString("widget_size", choice);
+                    CodepulseWidget.updateAll(this);
                 } else if ("appLock".equals(key)) {
                     if (!(value instanceof Boolean)) {
                         respondError(id, "Unknown setting or invalid value.");
@@ -1138,7 +1159,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
         if (web != null) {
             // With background notifications on, keep the page bridge active so
             // the notification poll can continue while the app is hidden.
-            if (!store.getBool("background_notifications", false)) web.onPause();
+            if (!store.getBool("background_notifications", true)) web.onPause();
             String url = web.getUrl();
             if (url != null && isInternal(url)) store.setString("last_site_url", url);
         }
@@ -1148,7 +1169,7 @@ public class MainActivity extends Activity implements SyncManager.Host {
     private void syncBackgroundService() {
         if (store == null) return;
         if (store.getBool("app_lock", false) && !isDeviceSecure()) store.setBool("app_lock", false);
-        boolean wanted = store.getBool("background_notifications", false)
+        boolean wanted = store.getBool("background_notifications", true)
                 && store.getBool("notifications", true);
         try {
             Intent intent = new Intent(this, BackgroundService.class);

@@ -82,14 +82,6 @@ void navigate_to(App *app, const char *route_or_url)
     g_free(target);
 }
 
-static void update_nav_buttons(App *app)
-{
-    if (app->nav_back_btn == NULL || app->web == NULL) return;
-    WebKitWebView *web = WEBKIT_WEB_VIEW(app->web);
-    gtk_widget_set_sensitive(app->nav_back_btn, webkit_web_view_can_go_back(web));
-    gtk_widget_set_sensitive(app->nav_forward_btn, webkit_web_view_can_go_forward(web));
-}
-
 void update_bars(App *app)
 {
     app->online = app->network_available && !app->offline_by_failure;
@@ -99,15 +91,27 @@ void update_bars(App *app)
         return;
     }
     char *last = cache_last_sync(app);
-    const char *when = (last != NULL && *last != '\0') ? last : L(app, "never", "هرگز");
-    const char *prefix = app->network_available
-        ? L(app, "Cannot reach CODEPULSE.", "به کدپالس نمی‌رسیم.")
-        : L(app, "You are offline.", "آفلاین هستید.");
-    char *text = g_strdup_printf("%s %s: %s", prefix, L(app, "Last sync", "آخرین همگام‌سازی"), when);
+    char *text = g_strdup(L(app, "You are offline", "آفلاین هستید"));
+    if (last != NULL && *last != '\0') {
+        char *when = NULL;
+        GDateTime *parsed = parse_iso(last);
+        if (parsed != NULL) {
+            GDateTime *local = g_date_time_to_local(parsed);
+            if (local != NULL) {
+                when = g_date_time_format(local, "%Y-%m-%d %H:%M");
+                g_date_time_unref(local);
+            }
+            g_date_time_unref(parsed);
+        }
+        if (when == NULL) when = g_strdup(last);
+        char *next = g_strdup_printf("%s · %s%s", text, L(app, "Data from the last sync: ", "داده‌های آخرین همگام‌سازی: "), when);
+        g_free(text);
+        text = next;
+        g_free(when);
+    }
     gtk_label_set_text(GTK_LABEL(app->offline_label), text);
     g_free(text);
     g_free(last);
-    gtk_widget_set_sensitive(app->offline_sync_btn, app->network_available);
     gtk_widget_set_no_show_all(app->offline_bar, FALSE);
     gtk_widget_show_all(app->offline_bar);
 }
@@ -211,7 +215,6 @@ static void on_language_done(GObject *source, GAsyncResult *res, gpointer data)
 static void on_load_changed(WebKitWebView *web, WebKitLoadEvent event, gpointer data)
 {
     App *app = data;
-    update_nav_buttons(app);
     if (event != WEBKIT_LOAD_FINISHED) return;
     const char *uri = webkit_web_view_get_uri(web);
     app->offline_by_failure = FALSE;
@@ -326,65 +329,6 @@ static void on_notice_close(GtkButton *button, gpointer data)
     notice_bar_hide(data);
 }
 
-static void on_nav_home(GtkButton *button, gpointer data)
-{
-    (void)button;
-    App *app = data;
-    navigate_to(app, app->site_root);
-}
-
-static void on_nav_back(GtkButton *button, gpointer data)
-{
-    (void)button;
-    App *app = data;
-    WebKitWebView *web = WEBKIT_WEB_VIEW(app->web);
-    if (webkit_web_view_can_go_back(web)) webkit_web_view_go_back(web);
-    update_nav_buttons(app);
-}
-
-static void on_nav_forward(GtkButton *button, gpointer data)
-{
-    (void)button;
-    App *app = data;
-    WebKitWebView *web = WEBKIT_WEB_VIEW(app->web);
-    if (webkit_web_view_can_go_forward(web)) webkit_web_view_go_forward(web);
-    update_nav_buttons(app);
-}
-
-static void on_nav_reload(GtkButton *button, gpointer data)
-{
-    (void)button;
-    App *app = data;
-    if (app->web == NULL) return;
-    webkit_web_view_reload(WEBKIT_WEB_VIEW(app->web));
-}
-
-static void on_uri_changed(WebKitWebView *web, GParamSpec *pspec, gpointer data)
-{
-    (void)web;
-    (void)pspec;
-    update_nav_buttons(data);
-}
-
-static void on_offline_sync(GtkButton *button, gpointer data)
-{
-    (void)button;
-    App *app = data;
-    sync_start(app, NULL);
-    poll_start(app);
-}
-
-static void on_offline_open(GtkButton *button, gpointer data)
-{
-    (void)button;
-    App *app = data;
-    // The user asked to go online. Try the real page even if the network monitor
-    // still reports offline; the load result decides and falls back on failure.
-    app->network_available = TRUE;
-    app->offline_by_failure = FALSE;
-    navigate_to(app, app->site_root);
-}
-
 static void on_update_open(GtkButton *button, gpointer data)
 {
     (void)button;
@@ -453,7 +397,7 @@ static gboolean check_tray_embedded(gpointer data)
 static gboolean hide_on_startup(gpointer data)
 {
     App *app = data;
-    if (app->tray_available && settings_bool(app, "minimize_tray", TRUE)) gtk_widget_hide(app->window);
+    if (app->tray_available && settings_bool(app, "minimize_tray", FALSE)) gtk_widget_hide(app->window);
     return G_SOURCE_REMOVE;
 }
 
@@ -461,7 +405,7 @@ static gboolean on_window_state(GtkWidget *widget, GdkEventWindowState *event, g
 {
     App *app = data;
     if ((event->changed_mask & GDK_WINDOW_STATE_ICONIFIED) && (event->new_window_state & GDK_WINDOW_STATE_ICONIFIED)) {
-        if (app->tray_available && settings_bool(app, "minimize_tray", TRUE)) gtk_widget_hide(widget);
+        if (app->tray_available && settings_bool(app, "minimize_tray", FALSE)) gtk_widget_hide(widget);
     }
     return FALSE;
 }
@@ -469,13 +413,18 @@ static gboolean on_window_state(GtkWidget *widget, GdkEventWindowState *event, g
 static void on_window_destroy(GtkWidget *widget, gpointer data)
 {
     App *app = data;
-    int width = 0, height = 0;
+    int width = 0, height = 0, x = 0, y = 0;
     gtk_window_get_size(GTK_WINDOW(widget), &width, &height);
+    gtk_window_get_position(GTK_WINDOW(widget), &x, &y);
     GdkWindow *window = gtk_widget_get_window(widget);
     gboolean maximized = window != NULL && (gdk_window_get_state(window) & GDK_WINDOW_STATE_MAXIMIZED);
     if (width > 300 && height > 300) {
         g_key_file_set_integer(app->settings, "settings", "window_width", width);
         g_key_file_set_integer(app->settings, "settings", "window_height", height);
+        if (!maximized) {
+            g_key_file_set_integer(app->settings, "settings", "window_x", x);
+            g_key_file_set_integer(app->settings, "settings", "window_y", y);
+        }
     }
     g_key_file_set_boolean(app->settings, "settings", "window_maximized", maximized);
     cp_settings_save(app);
@@ -484,17 +433,7 @@ static void on_window_destroy(GtkWidget *widget, gpointer data)
 
 static gboolean on_delete(GtkWidget *widget, GdkEvent *event, gpointer data)
 {
-    (void)event;
-    App *app = data;
-    if (!app->exiting && app->tray_available && settings_bool(app, "close_tray", TRUE)) {
-        gtk_widget_hide(widget);
-        if (!settings_bool(app, "tray_hint_shown", FALSE)) {
-            settings_set_bool(app, "tray_hint_shown", TRUE);
-            cp_settings_save(app);
-            app_notify(app, "CODEPULSE", L(app, "CODEPULSE is still running in the tray.", "کدپالس در سینی سیستم در حال اجرا است."), "");
-        }
-        return TRUE;
-    }
+    (void)widget; (void)event; (void)data;
     return FALSE;
 }
 
@@ -648,11 +587,6 @@ int main(int argc, char **argv)
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_data(css,
         "window { background-color: #080b09; color: #e8f3ec; }\n"
-        "#nav-bar { background-color: #102019; border-bottom: 1px solid #1d2b23; }\n"
-        "#nav-brand { color: #4ade80; font-weight: 700; font-size: 14px; padding-right: 10px; }\n"
-        "#nav-bar button { color: #4ade80; background-image: none; background-color: #1b3a29; border: 1px solid #2d5a40; box-shadow: none; text-shadow: none; padding: 4px 10px; }\n"
-        "#nav-bar button:hover { background-color: #244d36; }\n"
-        "#nav-bar button:disabled { color: #4d6b5c; background-color: #14251c; }\n"
         "#offline-bar { background-color: #2b230d; }\n"
         "#offline-label { color: #e8c878; }\n"
         "#notice-bar { background-color: #12281b; }\n"
@@ -683,6 +617,12 @@ int main(int argc, char **argv)
     int width = g_key_file_get_integer(app->settings, "settings", "window_width", NULL);
     int height = g_key_file_get_integer(app->settings, "settings", "window_height", NULL);
     gtk_window_set_default_size(GTK_WINDOW(app->window), width > 300 ? width : 1200, height > 300 ? height : 800);
+    if (g_key_file_has_key(app->settings, "settings", "window_x", NULL)
+            && g_key_file_has_key(app->settings, "settings", "window_y", NULL)) {
+        int x = g_key_file_get_integer(app->settings, "settings", "window_x", NULL);
+        int y = g_key_file_get_integer(app->settings, "settings", "window_y", NULL);
+        gtk_window_move(GTK_WINDOW(app->window), x, y);
+    }
     char *icon_path = find_icon_path();
     if (icon_path != NULL) {
         GdkPixbuf *icon = gdk_pixbuf_new_from_file(icon_path, NULL);
@@ -699,26 +639,6 @@ int main(int argc, char **argv)
     g_free(icon_path);
 
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-
-    app->nav_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    gtk_widget_set_name(app->nav_bar, "nav-bar");
-    gtk_container_set_border_width(GTK_CONTAINER(app->nav_bar), 8);
-    GtkWidget *nav_brand = gtk_label_new("CODEPULSE");
-    gtk_widget_set_name(nav_brand, "nav-brand");
-    gtk_box_pack_start(GTK_BOX(app->nav_bar), nav_brand, FALSE, FALSE, 0);
-    app->nav_home_btn = gtk_button_new_with_label(L(app, "Home", "خانه"));
-    g_signal_connect(app->nav_home_btn, "clicked", G_CALLBACK(on_nav_home), app);
-    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_home_btn, FALSE, FALSE, 0);
-    app->nav_back_btn = gtk_button_new_with_label(L(app, "Back", "عقب"));
-    g_signal_connect(app->nav_back_btn, "clicked", G_CALLBACK(on_nav_back), app);
-    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_back_btn, FALSE, FALSE, 0);
-    app->nav_forward_btn = gtk_button_new_with_label(L(app, "Forward", "جلو"));
-    g_signal_connect(app->nav_forward_btn, "clicked", G_CALLBACK(on_nav_forward), app);
-    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_forward_btn, FALSE, FALSE, 0);
-    app->nav_reload_btn = gtk_button_new_with_label(L(app, "Reload", "بارگذاری"));
-    g_signal_connect(app->nav_reload_btn, "clicked", G_CALLBACK(on_nav_reload), app);
-    gtk_box_pack_start(GTK_BOX(app->nav_bar), app->nav_reload_btn, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(box), app->nav_bar, FALSE, FALSE, 0);
 
     app->notice_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_set_name(app->notice_bar, "notice-bar");
@@ -739,12 +659,7 @@ int main(int argc, char **argv)
     gtk_box_pack_start(GTK_BOX(box), app->notice_bar, FALSE, FALSE, 0);
 
     app->offline_bar = make_bar(app, "offline-bar", "offline-label", &app->offline_label);
-    app->offline_sync_btn = gtk_button_new_with_label(L(app, "Sync now", "همگام‌سازی الان"));
-    g_signal_connect(app->offline_sync_btn, "clicked", G_CALLBACK(on_offline_sync), app);
-    gtk_box_pack_end(GTK_BOX(app->offline_bar), app->offline_sync_btn, FALSE, FALSE, 0);
-    app->offline_online_btn = gtk_button_new_with_label(L(app, "Open online", "باز کردن آنلاین"));
-    g_signal_connect(app->offline_online_btn, "clicked", G_CALLBACK(on_offline_open), app);
-    gtk_box_pack_end(GTK_BOX(app->offline_bar), app->offline_online_btn, FALSE, FALSE, 0);
+    gtk_label_set_xalign(GTK_LABEL(app->offline_label), 0.5f);
     gtk_box_pack_start(GTK_BOX(box), app->offline_bar, FALSE, FALSE, 0);
 
     app->update_bar = make_bar(app, "update-bar", "update-label", &app->update_label);
@@ -778,7 +693,6 @@ int main(int argc, char **argv)
     g_signal_connect(app->web, "decide-policy", G_CALLBACK(on_decide_policy), app);
     g_signal_connect(app->web, "create", G_CALLBACK(on_create), app);
     g_signal_connect(app->web, "notify::title", G_CALLBACK(on_title), app);
-    g_signal_connect(app->web, "notify::uri", G_CALLBACK(on_uri_changed), app);
     g_signal_connect(app->web, "load-changed", G_CALLBACK(on_load_changed), app);
     g_signal_connect(app->web, "load-failed", G_CALLBACK(on_load_failed), app);
     g_signal_connect(app->web, "web-process-terminated", G_CALLBACK(on_web_process_terminated), app);

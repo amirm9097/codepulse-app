@@ -180,6 +180,39 @@ export function NativeAppSettings() {
               aria-label={t("appSettings.reminderTime")}
             />
           </div>
+          {toggleRow("quietHours", t("appSettings.quietHours"), t("appSettings.quietHoursSub"))}
+          {settings.quietHours && (
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b py-4" style={{ borderColor: "var(--line)" }}>
+              <div>
+                <p className="text-xs font-semibold">{t("appSettings.quietHoursRange")}</p>
+                <p className="muted mt-1 text-[11px] leading-5">{t("appSettings.quietHoursRangeSub")}</p>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="block">
+                  <span className="mini-label mb-1 block">{t("appSettings.quietFrom")}</span>
+                  <input
+                    type="time"
+                    className="input w-32"
+                    value={settings.quietStart || "22:00"}
+                    disabled={Boolean(busy)}
+                    onChange={(event) => void setSetting("quietStart", event.target.value)}
+                    aria-label={t("appSettings.quietFrom")}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mini-label mb-1 block">{t("appSettings.quietTo")}</span>
+                  <input
+                    type="time"
+                    className="input w-32"
+                    value={settings.quietEnd || "07:00"}
+                    disabled={Boolean(busy)}
+                    onChange={(event) => void setSetting("quietEnd", event.target.value)}
+                    aria-label={t("appSettings.quietTo")}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3 py-4">
             <div>
               <p className="text-xs font-semibold">{t("appSettings.permission")}</p>
@@ -311,8 +344,9 @@ export function NativeAppSettings() {
           <h2 className="section-title flex items-center gap-2"><HardDrive size={15} /> {t("appSettings.desktop")}</h2>
           <div className="mt-2">
             {status.startupSupported && toggleRow("startupOnLogin", t("appSettings.startup"), t("appSettings.startupSub"))}
+            {platform === "windows" && status.startupSupported &&
+              toggleRow("startupMinimized", t("appSettings.startupMinimized"), t("appSettings.startupMinimizedSub"))}
             {toggleRow("minimizeToTray", t("appSettings.minimizeToTray"), t("appSettings.minimizeToTraySub"))}
-            {toggleRow("closeToTray", t("appSettings.closeToTray"), t("appSettings.closeToTraySub"))}
           </div>
           {status.traySupported && !status.trayAvailable && (
             <p className="muted mt-3 flex items-start gap-1.5 text-[10.5px] leading-5">
@@ -343,6 +377,42 @@ export function NativeAppSettings() {
         <div className="card p-5">
           <h2 className="section-title flex items-center gap-2"><Share2 size={15} /> {t("appSettings.quickActions")}</h2>
           <p className="muted mt-1 text-[11px] leading-5">{t("appSettings.androidQuickSub")}</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-b pb-4" style={{ borderColor: "var(--line)" }}>
+            <div>
+              <p className="text-xs font-semibold">{t("appSettings.widgetShows")}</p>
+              <p className="muted mt-1 text-[11px] leading-5">{t("appSettings.widgetShowsSub")}</p>
+            </div>
+            <select
+              className="input w-44"
+              value={settings.widgetContent || "all"}
+              disabled={Boolean(busy)}
+              onChange={(event) => void setSetting("widgetContent", event.target.value)}
+              aria-label={t("appSettings.widgetShows")}
+            >
+              <option value="all">{t("appSettings.widgetAll")}</option>
+              <option value="plan">{t("appSettings.widgetPlan")}</option>
+              <option value="streak">{t("appSettings.widgetStreak")}</option>
+              <option value="solved">{t("appSettings.widgetSolved")}</option>
+              <option value="contest">{t("appSettings.widgetContest")}</option>
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b py-4" style={{ borderColor: "var(--line)" }}>
+            <div>
+              <p className="text-xs font-semibold">{t("appSettings.widgetSize")}</p>
+              <p className="muted mt-1 text-[11px] leading-5">{t("appSettings.widgetSizeSub")}</p>
+            </div>
+            <select
+              className="input w-44"
+              value={settings.widgetSize || "medium"}
+              disabled={Boolean(busy)}
+              onChange={(event) => void setSetting("widgetSize", event.target.value)}
+              aria-label={t("appSettings.widgetSize")}
+            >
+              <option value="small">{t("appSettings.widgetSmall")}</option>
+              <option value="medium">{t("appSettings.widgetMedium")}</option>
+              <option value="large">{t("appSettings.widgetLarge")}</option>
+            </select>
+          </div>
           <p className="muted mt-3 text-[11px] leading-5">{t("appSettings.widgetHint")}</p>
           <p className="muted mt-2 text-[11px] leading-5">{t("appSettings.shareAddHint")}</p>
           <button className="btn btn-outline btn-sm mt-3" disabled={Boolean(busy)} onClick={() => void run("share", "share")}>

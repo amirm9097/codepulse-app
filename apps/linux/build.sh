@@ -17,7 +17,7 @@ mkdir -p "$BUILD/pkg/usr/bin" \
          "$OUT"
 
 gcc -O2 -s -Wall -o "$BUILD/codepulse" \
-  "$HERE/main.c" "$HERE/bridge.c" "$HERE/storage.c" "$HERE/sync.c" "$HERE/updater.c" "$HERE/notify.c" "$HERE/json.c" \
+  "$HERE/main.c" "$HERE/bridge.c" "$HERE/storage.c" "$HERE/sync.c" "$HERE/updater.c" "$HERE/notify.c" "$HERE/json.c" "$HERE/quiet_hours.c" \
   -I "$HERE" \
   $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 gio-2.0) -lm
 
